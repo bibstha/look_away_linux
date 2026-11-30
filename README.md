@@ -28,11 +28,12 @@ The actual menu using Omarchy’s native components and current theme.
 - The bar displays whole minutes, then seconds during the final minute: `30`, `29`, … `2`, `60`, `59`, …
 - A click-through heads-up appears **one minute before** a scheduled break and disappears after **8 seconds**.
 - A click-through badge follows the pointer during the **last 5 seconds**.
+- Every **10 minutes** of work, a click-through arrow sweeps up every screen for **5 seconds** as a nudge to sit up straight. It counts work time only, starts over after each break and on resume, and stays out of the way of the break heads-up and the final countdown.
 - An opaque Wayland **overlay layer** covers every connected screen during breaks, including the bar and fullscreen apps. It is not a tiled or ordinary fullscreen application window.
 - The break screen displays a large countdown and closes automatically when time is up. Then a fresh work session starts.
 - **Skip in 5s → 4s → 3s → 2s → 1s**, with circular progress, becomes **Skip this break** after five seconds. The timer enforces the delay.
 - **Wait 1 / 5 / 15 min** in both the bar menu and break overlay. During work this adds to the remaining time; during a break it postpones that same kind of break. Overlay controls unlock after five seconds.
-- Left-click the eye countdown for the menu; right-click to enable/disable reminders. Manual short and long breaks are available in the menu.
+- Left-click the eye countdown for the menu; right-click to pause or resume, or to start after a stop. Manual short and long breaks are available in the menu.
 
 This first version has no idle detection, meeting detection, sounds, or analytics. The pointer position is queried locally only during the final countdown; no input is recorded.
 
@@ -73,13 +74,19 @@ long_break: 3m
 long_break_every: 4
 warning_before: 60s
 warning_duration: 8s
+posture_every: 10m
+posture_duration: 5s
 ```
 
-Durations accept units such as `s`, `m`, and `h`. Work and break durations must be between one second and seven days. Set `long_break_every: 0` for manual long breaks only. Set either warning duration to `0s` to disable the heads-up. The pointer badge remains enabled for the final five seconds.
+Durations accept units such as `s`, `m`, and `h`. Work and break durations must be between one second and seven days. Set `long_break_every: 0` for manual long breaks only. Set either warning duration to `0s` to disable the heads-up. Set `posture_every: 0s` to disable the posture nudge; `posture_duration` is at most 60 seconds and shorter than `posture_every`. The pointer badge remains enabled for the final five seconds.
 
 Click **Reload configuration** in the menu, or run `omarchy-shell bibstha.look-away reload`. Reload validates the file and starts a fresh work session; a bad file leaves the running timer intact. Partial YAML files inherit defaults. Unknown keys are rejected to catch typos. A missing file uses defaults.
 
-Disabling freezes the work countdown. Disabling during a break dismisses it and prepares a fresh work session; enabling resumes it. An on-demand break enables reminders. Completed short breaks advance the cycle; a completed long break resets it. Skipping or postponing a break does not count it as completed. Restarting the app resets the session and enables reminders. Timing uses a monotonic clock and does not count system suspend as work time on Linux. Desktop locking is not detected in this version.
+**Pause** freezes the work countdown; pausing during a break dismisses it and prepares a fresh work session, and **Resume** continues. An on-demand break resumes reminders.
+
+Completed short breaks advance the cycle; a completed long break resets it. Skipping or postponing a break does not count it as completed. System suspend does not count as work time. Desktop locking is not detected in this version.
+
+**Stop** turns Look Away off completely: no countdown and no breaks, through shell restarts and reboots, until you press **Start**, which begins a fresh work session and break cycle.
 
 ## Commands
 
@@ -90,9 +97,11 @@ omarchy-shell bibstha.look-away status       # JSON snapshot
 omarchy-shell bibstha.look-away shortBreak
 omarchy-shell bibstha.look-away longBreak
 omarchy-shell bibstha.look-away snooze 1     # Also accepts 5 or 15; adds minutes
-omarchy-shell bibstha.look-away disable
-omarchy-shell bibstha.look-away enable
-omarchy-shell bibstha.look-away toggle
+omarchy-shell bibstha.look-away pause
+omarchy-shell bibstha.look-away resume
+omarchy-shell bibstha.look-away toggle     # Pause or resume
+omarchy-shell bibstha.look-away stop
+omarchy-shell bibstha.look-away start
 omarchy-shell bibstha.look-away skip         # Only during breaks, after five seconds
 omarchy-shell bibstha.look-away reload
 ```
@@ -125,15 +134,15 @@ The compositor integration follows Quickshell's [PanelWindow](https://quickshell
 omarchy plugin validate .
 ```
 
-`tests/run` covers display boundaries, automatic break cycling, warning timing, disable/resume, five-second skip enforcement, additive snoozing and preserved break types, sleep, saved state and configuration validation. `tests/service-restart` covers commands, failed reload recovery and surviving a restart. The bar widget and break screen are checked separately in a live Hyprland session.
+`tests/run` covers display boundaries, automatic break cycling, warning timing, posture nudge timing, pause/resume, stop/start, five-second skip enforcement, additive snoozing and preserved break types, sleep, saved state and configuration validation. `tests/service-restart` covers commands, failed reload recovery, surviving a restart, and Stop surviving a reboot. The bar widget and break screen are checked separately in a live Hyprland session.
 
 Source layout:
 
 - `Model.js`: timer rules and configuration parsing, with no QML.
 - `Service.qml`: the running timer, saved state and IPC commands.
-- `Overlays.qml`, `BreakView.qml`: the break screen, heads-up and pointer badge.
+- `Overlays.qml`, `BreakView.qml`, `Posture.qml`: the break screen, heads-up, posture nudge and pointer badge.
 - `Widget.qml`: the bar widget and menu.
 
-To try local changes, copy the plugin files into `~/.config/omarchy/plugins/bibstha.look-away/`. The shell reloads changed files; a file new to that folder needs `omarchy restart shell`.
+To try local changes, copy the plugin files into `~/.config/omarchy/plugins/bibstha.look-away/`. Then run `omarchy restart shell`: hot reload can leave the old service running.
 
 MIT licensed.

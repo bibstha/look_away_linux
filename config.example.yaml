@@ -9,3 +9,7 @@ long_break_every: 4
 # Set either value to 0s to disable it.
 warning_before: 60s
 warning_duration: 8s
+# Every ten minutes of work, an arrow sweeps up the screen for five seconds
+# as a reminder to sit up straight. Set posture_every to 0s to disable it.
+posture_every: 10m
+posture_duration: 5s

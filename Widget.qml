@@ -21,7 +21,7 @@ Item {
         online: false,
         breaking: false,
         error: "",
-        state: { enabled: false, phase: "work", remaining_seconds: 0, total_seconds: 1, label: "—", warning: false, skip_allowed: false, skip_wait_seconds: 0, next_break: "short_break" },
+        state: { enabled: false, stopped: false, phase: "work", remaining_seconds: 0, total_seconds: 1, label: "—", warning: false, skip_allowed: false, skip_wait_seconds: 0, next_break: "short_break" },
         act: function() {},
         clock: function() { return "--:--" }
     })
@@ -56,7 +56,7 @@ Item {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         onClicked: event => {
-            if (event.button === Qt.RightButton) appState.act("toggle")
+            if (event.button === Qt.RightButton) appState.act(appState.state.stopped ? "start" : "toggle")
             else root.opened = !root.opened
         }
     }
@@ -74,7 +74,7 @@ Item {
             spacing: Commons.Style.space(12)
             Ui.PanelHero {
                 title: "LOOK AWAY"
-                meta: !appState.online ? "Offline" : !appState.state.enabled ? "Reminders paused" : appState.breaking ? "Taking a break" : "Eye-break reminders"
+                meta: !appState.online ? "Offline" : appState.state.stopped ? "Stopped" : !appState.state.enabled ? "Paused" : appState.breaking ? "Taking a break" : "Eye-break reminders"
                 foreground: Commons.Color.popups.text
                 iconComponent: Component {
                     Eye {
@@ -90,7 +90,7 @@ Item {
                 foreground: Commons.Color.popups.text
             }
             Text {
-                text: !appState.online ? "--:--" : !appState.state.enabled ? "PAUSED" : appState.clock(appState.state.remaining_seconds)
+                text: !appState.online ? "--:--" : appState.state.stopped ? "STOPPED" : !appState.state.enabled ? "PAUSED" : appState.clock(appState.state.remaining_seconds)
                 color: Commons.Color.popups.text
                 font.family: Commons.Style.font.family
                 font.pixelSize: Commons.Style.space(30)
@@ -103,7 +103,7 @@ Item {
                 text: "Take a short break"
                 leftAlign: true; bordered: true; focusable: true
                 foreground: Commons.Color.popups.text
-                enabled: appState.online
+                enabled: appState.online && !appState.state.stopped
                 onClicked: { appState.act("short-break"); root.close() }
             }
             Ui.Button {
@@ -111,7 +111,7 @@ Item {
                 text: "Take a long break"
                 leftAlign: true; bordered: true; focusable: true
                 foreground: Commons.Color.popups.text
-                enabled: appState.online
+                enabled: appState.online && !appState.state.stopped
                 onClicked: { appState.act("long-break"); root.close() }
             }
             Ui.PanelSectionHeader { text: "POSTPONE BREAK"; foreground: Commons.Color.popups.text }
@@ -126,7 +126,7 @@ Item {
                         text: "+" + modelData + " min"
                         bordered: true; focusable: true
                         foreground: Commons.Color.popups.text
-                        enabled: appState.online && (!appState.breaking || appState.state.skip_allowed === true)
+                        enabled: appState.online && !appState.state.stopped && (!appState.breaking || appState.state.skip_allowed === true)
                         onClicked: { appState.act("snooze " + modelData); root.close() }
                     }
                 }
@@ -134,12 +134,22 @@ Item {
             Ui.PanelSeparator { foreground: Commons.Color.popups.text }
             Ui.Button {
                 width: parent.width
-                text: appState.state.enabled ? "Disable reminders" : "Enable reminders"
+                visible: !appState.state.stopped
+                text: appState.state.enabled ? "Pause" : "Resume"
                 selected: !appState.state.enabled
                 leftAlign: true; bordered: true; focusable: true
                 foreground: Commons.Color.popups.text
                 enabled: appState.online
                 onClicked: appState.act("toggle")
+            }
+            Ui.Button {
+                width: parent.width
+                text: appState.state.stopped ? "Start" : "Stop"
+                selected: appState.state.stopped === true
+                leftAlign: true; bordered: true; focusable: true
+                foreground: Commons.Color.popups.text
+                enabled: appState.online
+                onClicked: appState.act(appState.state.stopped ? "start" : "stop")
             }
             Ui.Button {
                 width: parent.width

@@ -32,7 +32,9 @@ function defaultConfig() {
     long_break: 3 * MINUTE,
     long_break_every: 4,
     warning_before: 60 * SECOND,
-    warning_duration: 8 * SECOND
+    warning_duration: 8 * SECOND,
+    posture_every: 10 * MINUTE,
+    posture_duration: 5 * SECOND
   }
 }
 
@@ -53,6 +55,7 @@ function parseDuration(text) {
 function isDurationKey(key) {
   return key === "work_duration" || key === "short_break" || key === "long_break"
     || key === "warning_before" || key === "warning_duration"
+    || key === "posture_every" || key === "posture_duration"
 }
 
 function stripValue(raw) {
@@ -95,6 +98,12 @@ function parseConfig(text) {
   if (config.warning_before > WEEK || config.warning_duration > 60 * SECOND) {
     return { error: "warning_before must be at most 7 days; warning_duration must be at most 60 seconds" }
   }
+  if (config.posture_every > WEEK || config.posture_duration > 60 * SECOND) {
+    return { error: "posture_every must be at most 7 days; posture_duration must be at most 60 seconds" }
+  }
+  if (config.posture_every > 0 && config.posture_duration >= config.posture_every) {
+    return { error: "posture_duration must be shorter than posture_every" }
+  }
   return { config: config }
 }
 
@@ -104,16 +113,24 @@ function advanceClock(clock, lastWall, wall) {
   return clock + step
 }
 
+// The posture nudge counts work time only: it starts over with every work session
+// and on resume, so a break or a pause never leads straight into one.
+function resetPosture(timer, now) {
+  timer.postureAt = now + timer.config.posture_every
+}
+
 function createTimer(config, now) {
   return {
     config: config,
     phase: "work",
     deadline: now + config.work_duration,
     enabled: true,
+    stopped: false,
     paused: config.work_duration,
     completed: 0,
     total: config.work_duration,
-    pendingBreak: null
+    pendingBreak: null,
+    postureAt: now + config.posture_every
   }
 }
 
@@ -129,6 +146,7 @@ function startWork(timer, now) {
   timer.total = timer.config.work_duration
   timer.deadline = now + timer.total
   timer.paused = timer.total
+  resetPosture(timer, now)
 }
 
 function startBreak(timer, phase, now) {
@@ -141,7 +159,12 @@ function startBreak(timer, phase, now) {
 
 // A late tick starts the next phase from `now`, so a break is never skipped.
 function tick(timer, now) {
-  if (!timer.enabled || now < timer.deadline) return
+  if (!timer.enabled) return
+  var every = timer.config.posture_every
+  if (every > 0 && now >= timer.postureAt + timer.config.posture_duration) {
+    timer.postureAt += Math.ceil((now - timer.postureAt - timer.config.posture_duration + 1) / every) * every
+  }
+  if (now < timer.deadline) return
   if (timer.phase === "work") {
     startBreak(timer, nextBreak(timer), now)
     return
@@ -157,8 +180,24 @@ function setEnabled(timer, enabled, now) {
     timer.paused = Math.max(0, timer.deadline - now)
   } else {
     timer.deadline = now + timer.paused
+    resetPosture(timer, now)
   }
   timer.enabled = enabled
+}
+
+// Off until start(): no countdown and no breaks, and a fresh session afterwards.
+function stop(timer, now) {
+  startWork(timer, now)
+  timer.completed = 0
+  timer.enabled = false
+  timer.stopped = true
+}
+
+function start(timer, now) {
+  startWork(timer, now)
+  timer.completed = 0
+  timer.enabled = true
+  timer.stopped = false
 }
 
 function status(timer, now) {
@@ -168,22 +207,31 @@ function status(timer, now) {
   var skipWait = Math.max(0, SKIP_DELAY - elapsed)
   var inWork = timer.phase === "work"
   var config = timer.config
+  var warning = timer.enabled && inWork
+    && timer.total > config.warning_before
+    && remaining <= config.warning_before
+    && remaining > Math.max(0, config.warning_before - config.warning_duration)
   var label
-  if (!timer.enabled) label = "Off"
+  if (timer.stopped) label = "Off"
+  else if (!timer.enabled) label = "Paused"
   else if (seconds > 60 && inWork) label = String(Math.ceil(seconds / 60))
   else label = String(seconds)
   return {
     enabled: timer.enabled,
+    stopped: timer.stopped,
     phase: timer.phase,
     remaining_seconds: seconds,
     label: label,
     completed_short_breaks: timer.completed,
     next_break: nextBreak(timer),
     total_seconds: Math.floor(timer.total / SECOND),
-    warning: timer.enabled && inWork
-      && timer.total > config.warning_before
-      && remaining <= config.warning_before
-      && remaining > Math.max(0, config.warning_before - config.warning_duration),
+    warning: warning,
+    // Never alongside the heads-up or the final countdown before a break.
+    posture: timer.enabled && inWork && !warning
+      && config.posture_every > 0
+      && remaining > SKIP_DELAY
+      && now >= timer.postureAt
+      && now < timer.postureAt + config.posture_duration,
     skip_wait_seconds: Math.ceil(skipWait / SECOND),
     skip_allowed: timer.enabled && !inWork && skipWait === 0
   }
@@ -204,6 +252,7 @@ function snooze(timer, minutes, now) {
   timer.total = extra
   timer.deadline = now + extra
   timer.paused = extra
+  resetPosture(timer, now)
   return true
 }
 
@@ -223,11 +272,14 @@ function reload(timer, config, now) {
 // or "" on success. `reload` is the service's, since it has to read the file.
 function act(timer, command, now) {
   var parts = String(command).split(" ")
+  if (parts[0] === "start") { start(timer, now); return "" }
+  if (parts[0] === "stop") { stop(timer, now); return "" }
+  if (timer.stopped) return "Look Away is stopped. Start it first."
   switch (parts[0]) {
     case "short-break": startBreak(timer, "short_break", now); return ""
     case "long-break": startBreak(timer, "long_break", now); return ""
-    case "disable": setEnabled(timer, false, now); return ""
-    case "enable": setEnabled(timer, true, now); return ""
+    case "pause": setEnabled(timer, false, now); return ""
+    case "resume": setEnabled(timer, true, now); return ""
     case "toggle": setEnabled(timer, !timer.enabled, now); return ""
     case "skip":
       return skip(timer, now) ? "" : "Skip becomes available after five seconds of a break"
@@ -248,7 +300,8 @@ function snapshot(timer, now, wall) {
     paused: timer.paused,
     completed: timer.completed,
     total: timer.total,
-    pending_break: timer.pendingBreak
+    pending_break: timer.pendingBreak,
+    posture_in: Math.max(0, timer.postureAt - now)
   }
 }
 
@@ -279,15 +332,19 @@ function restore(text, config, now, wall) {
   if (saved.pending_break !== null && !isBreak(saved.pending_break)) return null
   var age = wall - saved.saved_at
   if (age < 0 || age > MAX_RESTORE_AGE) return null
+  // State saved before posture nudges existed starts a fresh posture interval.
+  var postureIn = isTime(saved.posture_in) ? Math.min(saved.posture_in, config.posture_every) : config.posture_every
   return {
     config: config,
     phase: saved.phase,
     deadline: now + saved.remaining,
     enabled: saved.enabled,
+    stopped: false,
     paused: saved.paused,
     completed: saved.completed,
     total: saved.total,
-    pendingBreak: saved.pending_break
+    pendingBreak: saved.pending_break,
+    postureAt: now + postureIn
   }
 }
 
@@ -303,6 +360,8 @@ if (typeof module !== "undefined") {
     tick: tick,
     startBreak: startBreak,
     setEnabled: setEnabled,
+    stop: stop,
+    start: start,
     status: status,
     snooze: snooze,
     skip: skip,

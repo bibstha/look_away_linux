@@ -79,7 +79,7 @@ test("disabling freezes work, and disabling during a break dismisses it", () => 
   Model.setEnabled(t, false, s(3))
   Model.tick(t, s(100))
   assert.equal(Model.status(t, 0).remaining_seconds, 7)
-  assert.equal(Model.status(t, 0).label, "Off")
+  assert.equal(Model.status(t, 0).label, "Paused")
   Model.setEnabled(t, true, s(100))
   assert.equal(Model.status(t, s(100)).remaining_seconds, 7)
   Model.startBreak(t, "long_break", 0)
@@ -129,14 +129,56 @@ test("commands report their errors", () => {
   assert.equal(Model.act(t, "snooze 5", 0), "")
   assert.equal(Model.act(t, "toggle", 0), "")
   assert.equal(Model.status(t, 0).enabled, false)
-  assert.equal(Model.act(t, "enable", 0), "")
-  assert.equal(Model.act(t, "disable", 0), "")
+  assert.equal(Model.act(t, "resume", 0), "")
+  assert.equal(Model.act(t, "pause", 0), "")
   assert.equal(Model.act(t, "short-break", 0), "")
   assert.equal(Model.status(t, 0).phase, "short_break")
   assert.equal(Model.status(t, 0).enabled, true)
   assert.equal(Model.act(t, "long-break", 0), "")
   assert.equal(Model.status(t, 0).phase, "long_break")
   assert.equal(Model.act(t, "skip", s(5)), "")
+})
+
+test("stop turns everything off until start begins a fresh session", () => {
+  const t = Model.createTimer(fast(), 0)
+  Model.tick(t, s(10))
+  assert.equal(Model.status(t, s(10)).phase, "short_break")
+  assert.equal(Model.act(t, "stop", s(10)), "", "stops even during a break")
+  let state = Model.status(t, s(10))
+  assert.equal(state.stopped, true)
+  assert.equal(state.enabled, false)
+  assert.equal(state.phase, "work")
+  assert.equal(state.label, "Off")
+  assert.equal(state.warning, false)
+
+  Model.tick(t, s(100000))
+  assert.equal(Model.status(t, s(100000)).phase, "work", "no break while stopped")
+
+  for (const command of ["short-break", "long-break", "resume", "pause", "toggle", "snooze 5", "skip"]) {
+    assert.match(Model.act(t, command, s(100)), /stopped/, command)
+    assert.equal(Model.status(t, s(100)).stopped, true, command)
+  }
+
+  assert.equal(Model.act(t, "start", s(200)), "")
+  state = Model.status(t, s(200))
+  assert.equal(state.stopped, false)
+  assert.equal(state.enabled, true)
+  assert.equal(state.remaining_seconds, 10)
+  assert.equal(state.completed_short_breaks, 0)
+  Model.tick(t, s(210))
+  assert.equal(Model.status(t, s(210)).phase, "short_break")
+})
+
+test("stop clears completed breaks and is not pause", () => {
+  const t = Model.createTimer(fast(), 0)
+  t.completed = 2
+  Model.setEnabled(t, false, s(3))
+  assert.equal(Model.status(t, s(3)).stopped, false)
+  assert.equal(Model.status(t, s(3)).remaining_seconds, 7)
+  Model.stop(t, s(3))
+  assert.equal(Model.status(t, s(3)).completed_short_breaks, 0)
+  Model.start(t, s(3))
+  assert.equal(Model.status(t, s(3)).remaining_seconds, 10)
 })
 
 test("a saved timer resumes where it stopped", () => {
@@ -233,4 +275,92 @@ test("the example configuration is valid", () => {
   const path = require("node:path")
   const text = fs.readFileSync(path.join(__dirname, "../config.example.yaml"), "utf8")
   assert.deepEqual(Model.parseConfig(text), { config: Model.defaultConfig() })
+})
+
+function posture(overrides = {}) {
+  return config({ work_duration: s(1800), posture_every: s(600), posture_duration: s(5), ...overrides })
+}
+
+// Ticks every second, as the service does, and returns when the nudge showed.
+function postureTimes(t, from, to) {
+  const shown = []
+  for (let now = from; now <= to; now += s(1)) {
+    Model.tick(t, now)
+    if (Model.status(t, now).posture) shown.push(now / 1000)
+  }
+  return shown
+}
+
+test("the posture nudge shows every posture_every of work, for posture_duration", () => {
+  const t = Model.createTimer(posture(), 0)
+  assert.deepEqual(postureTimes(t, 0, s(1300)), [600, 601, 602, 603, 604, 1200, 1201, 1202, 1203, 1204])
+})
+
+test("a late tick skips missed posture nudges rather than showing them all", () => {
+  const t = Model.createTimer(posture(), 0)
+  Model.tick(t, s(1210))
+  assert.equal(Model.status(t, s(1210)).posture, false)
+  assert.deepEqual(postureTimes(t, s(1211), s(1805)), [])
+  const u = Model.createTimer(posture({ work_duration: s(5000) }), 0)
+  Model.tick(u, s(1203))
+  assert.equal(Model.status(u, s(1203)).posture, true, "still inside the window")
+  assert.deepEqual(postureTimes(u, s(1204), s(1900)), [1204, 1800, 1801, 1802, 1803, 1804])
+})
+
+test("the posture nudge counts work time only", () => {
+  const t = Model.createTimer(posture({ work_duration: s(900), short_break: s(30) }), 0)
+  postureTimes(t, 0, s(930))
+  assert.equal(Model.status(t, s(930)).phase, "work", "the break ended")
+  assert.deepEqual(postureTimes(t, s(931), s(1540)), [1530, 1531, 1532, 1533, 1534], "ten minutes after the break")
+
+  const paused = Model.createTimer(posture(), 0)
+  Model.setEnabled(paused, false, s(500))
+  assert.deepEqual(postureTimes(paused, s(500), s(2000)), [], "not while paused")
+  Model.setEnabled(paused, true, s(2000))
+  assert.deepEqual(postureTimes(paused, s(2000), s(2600)), [2600], "ten minutes after resuming")
+
+  const breaking = Model.createTimer(posture(), 0)
+  Model.startBreak(breaking, "long_break", s(598))
+  assert.equal(Model.status(breaking, s(600)).posture, false, "not during a break")
+  Model.snooze(breaking, 5, s(603))
+  assert.equal(Model.status(breaking, s(603)).posture, false, "a postponed break restarts the interval")
+})
+
+test("the posture nudge gives way to the break heads-up and countdown", () => {
+  const warned = Model.createTimer(posture({ work_duration: s(660) }), 0)
+  assert.equal(Model.status(warned, s(602)).warning, true)
+  assert.equal(Model.status(warned, s(602)).posture, false)
+  const counting = Model.createTimer(posture({ work_duration: s(603), warning_before: s(0) }), 0)
+  assert.equal(Model.status(counting, s(597)).posture, false)
+  assert.equal(Model.status(counting, s(598)).posture, false, "inside the final five seconds")
+  const plain = Model.createTimer(posture({ work_duration: s(700), warning_before: s(0) }), 0)
+  assert.equal(Model.status(plain, s(600)).posture, true)
+})
+
+test("posture_every 0s turns the nudge off", () => {
+  const t = Model.createTimer(posture({ posture_every: 0 }), 0)
+  assert.deepEqual(postureTimes(t, 0, s(1700)), [])
+})
+
+test("the posture interval survives a shell restart", () => {
+  const t = Model.createTimer(posture(), 0)
+  const saved = Model.snapshot(t, s(400), 1000)
+  let restored = Model.restore(JSON.stringify(saved), posture(), 0, 1000)
+  assert.deepEqual(postureTimes(restored, 0, s(205)), [200, 201, 202, 203, 204])
+  restored = Model.restore(JSON.stringify(saved), posture({ posture_every: s(60) }), 0, 1000)
+  assert.deepEqual(postureTimes(restored, 0, s(61)), [60, 61], "a shorter interval applies at once")
+  const old = { ...saved }
+  delete old.posture_in
+  restored = Model.restore(JSON.stringify(old), posture(), 0, 1000)
+  assert.deepEqual(postureTimes(restored, 0, s(600)), [600], "state saved before nudges existed")
+})
+
+test("posture settings are validated", () => {
+  const { config: c } = Model.parseConfig("posture_every: 20m\nposture_duration: 3s\n")
+  assert.equal(c.posture_every, s(1200))
+  assert.equal(c.posture_duration, s(3))
+  assert.equal(Model.parseConfig("posture_every: 0s").config.posture_every, 0)
+  for (const invalid of ["posture_every: 8days", "posture_duration: 61s", "posture_every: 5s\nposture_duration: 5s", "posture_every: 10"]) {
+    assert.ok(Model.parseConfig(invalid).error, invalid)
+  }
 })

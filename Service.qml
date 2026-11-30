@@ -12,7 +12,7 @@ Item {
   property var timer: null
   property var clockMs: 0
   property var lastWall: 0
-  property var state: ({ enabled: false, phase: "work", remaining_seconds: 0, label: "—", completed_short_breaks: 0, next_break: "short_break", total_seconds: 1, warning: false, skip_wait_seconds: 0, skip_allowed: false })
+  property var state: ({ enabled: false, stopped: false, phase: "work", remaining_seconds: 0, label: "—", completed_short_breaks: 0, next_break: "short_break", total_seconds: 1, warning: false, posture: false, skip_wait_seconds: 0, skip_allowed: false })
   property string error: ""
   property string lastPublished: ""
 
@@ -24,6 +24,8 @@ Item {
   // Under /run/user: it survives a shell restart without writing to disk every
   // few seconds, and a reboot starts fresh.
   readonly property string statePath: Quickshell.env("XDG_RUNTIME_DIR") + "/look-away-state.json"
+  // On disk: Stop lasts through a reboot, until Start.
+  readonly property string stateHome: Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state")
 
   function clock(seconds) {
     return Math.floor(seconds / 60).toString().padStart(2, "0") + ":" + (seconds % 60).toString().padStart(2, "0")
@@ -74,6 +76,8 @@ Item {
     if (!timer) return "Look Away has not started"
     var now = advance()
     error = command === "reload" ? reload() : Model.act(timer, command, now)
+    if (command === "stop") stoppedFile.setText("stopped\n")
+    if (command === "start") stoppedFile.setText("")
     publish()
     save()
     return error
@@ -86,6 +90,7 @@ Item {
     var config = parsed.error ? Model.defaultConfig() : parsed.config
     error = parsed.error ? "Reading config.yaml: " + parsed.error + ". Using defaults." : ""
     timer = Model.restore(read(stateFile), config, clockMs, lastWall) || Model.createTimer(config, clockMs)
+    if (read(stoppedFile).trim() === "stopped") Model.stop(timer, clockMs)
     publish()
     save()
   }
@@ -110,6 +115,13 @@ Item {
     atomicWrites: true
   }
 
+  FileView {
+    id: stoppedFile
+    path: root.stateHome + "/look-away-stopped"
+    printErrors: false
+    atomicWrites: true
+  }
+
   Timer {
     interval: 200
     running: root.online
@@ -130,9 +142,11 @@ Item {
     function status(): string { return JSON.stringify(root.state) }
     function shortBreak(): string { return root.reply("short-break") }
     function longBreak(): string { return root.reply("long-break") }
-    function disable(): string { return root.reply("disable") }
-    function enable(): string { return root.reply("enable") }
+    function pause(): string { return root.reply("pause") }
+    function resume(): string { return root.reply("resume") }
     function toggle(): string { return root.reply("toggle") }
+    function stop(): string { return root.reply("stop") }
+    function start(): string { return root.reply("start") }
     function skip(): string { return root.reply("skip") }
     function snooze(minutes: int): string { return root.reply("snooze " + minutes) }
     function reload(): string { return root.reply("reload") }

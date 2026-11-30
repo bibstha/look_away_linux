@@ -3,7 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 
-// The break screen, heads-up and pointer badge, on every connected screen.
+// The break screen, heads-up, posture nudge and pointer badge, on every connected screen.
 Item {
     id: root
     required property var session
@@ -73,6 +73,22 @@ Item {
                     Text { text: appState.state.next_break === "long_break" ? "Time to stretch and step away, soon." : "Almost time to give your eyes a rest."; color: "#bcb0ce"; font.family: "Inter"; font.pixelSize: 12 ; font.weight: Font.Medium }
                 }
             }
+        }
+    }
+    Variants {
+        model: Quickshell.screens
+        delegate: PanelWindow {
+            required property var modelData
+            screen: modelData
+            visible: appState.online && appState.state.posture === true && !appState.breaking
+            anchors { top: true; bottom: true; left: true; right: true }
+            exclusionMode: ExclusionMode.Ignore
+            WlrLayershell.layer: WlrLayer.Overlay
+            WlrLayershell.namespace: "look-away-posture"
+            WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+            color: "transparent"
+            mask: Region {} // The posture nudge is entirely click-through.
+            Posture { anchors.fill: parent; running: parent.visible }
         }
     }
     Variants {
