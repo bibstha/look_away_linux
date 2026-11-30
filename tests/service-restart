@@ -19,7 +19,8 @@ trap cleanup EXIT
 
 mkdir -p "$sandbox/shell" "$sandbox/run" "$sandbox/config/look-away"
 chmod 700 "$sandbox/run"
-cp "$root"/{Service,Overlays,BreakView,Posture,Eye,ActionButton}.qml "$root/Model.js" "$sandbox/shell/"
+cp "$root"/{Service,Overlays,BreakView,StretchCard,Posture,Eye,ActionButton}.qml "$root/Model.js" "$sandbox/shell/"
+cp -r "$root/stretches" "$sandbox/shell/"
 cat >"$sandbox/shell/shell.qml" <<'QML'
 import Quickshell
 ShellRoot { Service {} }

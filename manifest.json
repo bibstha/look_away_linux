@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "bibstha.look-away",
   "name": "Look Away",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "author": "Look Away contributors",
   "license": "MIT",
   "description": "Eye-break reminders with a countdown in the bar and full-screen breaks.",

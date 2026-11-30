@@ -1,0 +1,7 @@
+# Blender for rendering the stretch figures. Debian packages Blender for arm64 and amd64;
+# blender.org publishes no Linux arm64 build. Mesa's software GL is for the preview renderer.
+FROM docker.io/library/debian:trixie-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      blender python3-numpy unzip ca-certificates curl \
+      libegl1 libgl1 libgl1-mesa-dri libglx-mesa0 libegl-mesa0 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 \
+    && rm -rf /var/lib/apt/lists/*

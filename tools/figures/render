@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Renders the stretch figures in stretches/ with Blender in a Podman container: a gender-neutral
+# MakeHuman mannequin (CC0 assets), posed per exercise and rendered with Cycles. Downloads go to a
+# cache outside the repository; nothing is installed on the host. Needs podman, curl and ImageMagick.
+#
+#   tools/figures/render            # every exercise
+#   tools/figures/render hip heel   # only these
+set -euo pipefail
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="$(cd "$here/../.." && pwd)"
+cache="${XDG_CACHE_HOME:-$HOME/.cache}/look-away-figures"
+image="localhost/look-away-figures"
+mkdir -p "$cache/config" "$cache/out" "$cache/assets"
+
+fetch() { # url file sha256
+  if [[ ! -f $cache/$2 ]] || ! echo "$3  $cache/$2" | sha256sum -c --status; then
+    curl -fsSLo "$cache/$2.part" "$1"
+    echo "$3  $cache/$2.part" | sha256sum -c --quiet
+    mv "$cache/$2.part" "$cache/$2"
+  fi
+}
+
+# MakeHuman Plugin for Blender (GPL code; the human it makes is CC0) and MakeHuman's CC0 system assets.
+fetch "https://extensions.blender.org/download/sha256:c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad/add-on-mpfb-v2.0.18.zip" \
+  mpfb.zip c075b3e9b94b8e5556a5f03f4653602d02ea306de08126e8f55ed6dee28a2dad
+fetch "https://files.makehumancommunity.org/asset_packs/makehuman_system_assets/makehuman_system_assets_cc0.zip" \
+  system_assets_cc0.zip b542127a8e25547c7c29c19f2d1d2adb9a664c80396ecd694095dbc8028a0107
+[[ -d $cache/assets/clothes ]] || unzip -q -o "$cache/system_assets_cc0.zip" 'clothes/male_casualsuit06/*' 'clothes/shoes06/*' -d "$cache/assets"
+
+podman image exists "$image" || podman build -t "$image" "$here"
+run() {
+  podman run --rm -v "$cache/config:/root/.config/blender:Z" -v "$here:/work:ro,Z" -v "$cache/out:/out:Z" \
+    -v "$cache/assets:/assets:ro,Z" -v "$cache:/dl:ro,Z" "$image" "$@"
+}
+[[ -d $cache/config/extensions/user_default/mpfb ]] || run blender -b --factory-startup --command extension install-file -r user_default -e /dl/mpfb.zip
+
+# The asset's T-shirt carries the MakeHuman logo: repaint the shirt half of the texture a plain indigo.
+tex="$cache/assets/clothes/male_casualsuit06/male_casualsuit06_diffuse.png"
+magick "$tex" \( "$tex" -crop 2048x880+0+0 +repage -colorspace gray -level 55%,100% +level-colors '#3d4790','#7d8bd8' \) \
+  -geometry +0+0 -composite "$cache/out/shirt_diffuse.png"
+
+run blender -b --python /work/build_base.py
+rm -rf "$cache/out/seq"
+run blender -b /out/base.blend --python /work/pose.py -- cycles frames=12 "$@"
+
+mkdir -p "$root/stretches"
+for frame in "$cache"/out/seq/*.png; do
+  name="$(basename "$frame" .png)"
+  magick "$frame" -resize 480x533 -quality 82 -define webp:alpha-quality=90 "$root/stretches/$name.webp"
+done
+echo "Rendered $(ls "$cache"/out/seq | wc -l) frames into stretches/"

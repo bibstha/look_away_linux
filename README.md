@@ -28,6 +28,7 @@ The actual menu using Omarchy’s native components and current theme.
 - The bar displays whole minutes, then seconds during the final minute: `30`, `29`, … `2`, `60`, `59`, …
 - A click-through heads-up appears **one minute before** a scheduled break and disappears after **8 seconds**.
 - A click-through badge follows the pointer during the **last 5 seconds**.
+- Each break shows a **stretch** you can do standing at your desk. A rendered figure demonstrates it for **7 seconds**, then dims so you can look into the distance while you do it. Short breaks show one move with a single line of instruction; long breaks walk through three one-minute moves, such as a pelvic tilt, a hip-flexor stretch and chin tucks. Moves rotate, so none repeats until all have shown. None arches the lower back.
 - Every **10 minutes** of work, a click-through arrow sweeps up every screen for **5 seconds** as a nudge to sit up straight. It counts work time only, starts over after each break and on resume, and stays out of the way of the break heads-up and the final countdown.
 - An opaque Wayland **overlay layer** covers every connected screen during breaks, including the bar and fullscreen apps. It is not a tiled or ordinary fullscreen application window.
 - The break screen displays a large countdown and closes automatically when time is up. Then a fresh work session starts.
@@ -76,9 +77,10 @@ warning_before: 60s
 warning_duration: 8s
 posture_every: 10m
 posture_duration: 5s
+stretches: true
 ```
 
-Durations accept units such as `s`, `m`, and `h`. Work and break durations must be between one second and seven days. Set `long_break_every: 0` for manual long breaks only. Set either warning duration to `0s` to disable the heads-up. Set `posture_every: 0s` to disable the posture nudge; `posture_duration` is at most 60 seconds and shorter than `posture_every`. The pointer badge remains enabled for the final five seconds.
+Durations accept units such as `s`, `m`, and `h`. Work and break durations must be between one second and seven days. Set `long_break_every: 0` for manual long breaks only. Set either warning duration to `0s` to disable the heads-up. Set `stretches: false` for eye breaks without stretches. Set `posture_every: 0s` to disable the posture nudge; `posture_duration` is at most 60 seconds and shorter than `posture_every`. The pointer badge remains enabled for the final five seconds.
 
 Click **Reload configuration** in the menu, or run `omarchy-shell bibstha.look-away reload`. Reload validates the file and starts a fresh work session; a bad file leaves the running timer intact. Partial YAML files inherit defaults. Unknown keys are rejected to catch typos. A missing file uses defaults.
 
@@ -118,6 +120,17 @@ A configuration file with errors is reported in the menu. At startup the plugin 
 
 The overlay is a reminder, not a security lock screen. Hyprland compositor shortcuts remain available.
 
+## Stretches
+
+The moves were chosen from occupational-health guidance (CCOHS, SafeWork NSW and NHS physiotherapy leaflets) for standing at a desk with no equipment or floor space:
+
+- **Short breaks:** standing pelvic tilt, heel raises against a wall, side bends, shoulder rolls, chin tucks.
+- **Long breaks:** a pelvic tilt, a hip-flexor stretch at the desk and chin tucks; or marching on the spot, a hamstring stretch on a low step and shoulder rolls.
+
+The honest claim is modest: getting up and moving regularly eases the stiffness of long sitting. Stretches on a break are not a treatment for back pain, and the pelvic-tilt, hip-flexor, hamstring and marching instructions have not yet been reviewed by a physiotherapist. These are general stretches, not medical advice. If you have a back, neck or shoulder condition, or pain that persists, ask a health professional first. Move gently, and stop if anything hurts or you feel dizzy.
+
+The figure is a gender-neutral MakeHuman mannequin in a plain T-shirt and jeans, posed and rendered in Blender by `tools/figures/render`. The mannequin and clothing come from MakeHuman's CC0 system assets; the frames in `stretches/` are part of this project under its MIT licence.
+
 ## Research and defaults
 
 The [American Optometric Association recommends the 20-20-20 rule](https://www.aoa.org/healthy-eyes/eye-and-vision-conditions/computer-vision-syndrome/20-20-20-rule?sso=y): look at something 20 feet away for 20 seconds every 20 minutes. Its guidance also recommends longer rests after sustained computer use. [Oregon OSHA's workstation guide](https://ehs.oregonstate.edu/sites/ehs.oregonstate.edu/files/pdf/ergo/or-osha_evaluating_your_computer_workstation.pdf) describes frequent short breaks and longer breaks depending on work intensity.
@@ -134,13 +147,14 @@ The compositor integration follows Quickshell's [PanelWindow](https://quickshell
 omarchy plugin validate .
 ```
 
-`tests/run` covers display boundaries, automatic break cycling, warning timing, posture nudge timing, pause/resume, stop/start, five-second skip enforcement, additive snoozing and preserved break types, sleep, saved state and configuration validation. `tests/service-restart` covers commands, failed reload recovery, surviving a restart, and Stop surviving a reboot. The bar widget and break screen are checked separately in a live Hyprland session.
+`tests/run` covers display boundaries, automatic break cycling, warning timing, posture nudge timing, stretch rotation and timelines, pause/resume, stop/start, five-second skip enforcement, additive snoozing and preserved break types, sleep, saved state and configuration validation. `tests/service-restart` covers commands, failed reload recovery, surviving a restart, and Stop surviving a reboot. The bar widget and break screen are checked separately in a live Hyprland session.
 
 Source layout:
 
 - `Model.js`: timer rules and configuration parsing, with no QML.
 - `Service.qml`: the running timer, saved state and IPC commands.
-- `Overlays.qml`, `BreakView.qml`, `Posture.qml`: the break screen, heads-up, posture nudge and pointer badge.
+- `Overlays.qml`, `BreakView.qml`, `StretchCard.qml`, `Posture.qml`: the break screen and its stretch, heads-up, posture nudge and pointer badge.
+- `stretches/`: the rendered stretch frames. `tools/figures/render` re-renders them with Blender in a Podman container; it downloads MakeHuman's Blender add-on and CC0 assets (about 330 MB) to `~/.cache/look-away-figures` and installs nothing on the host.
 - `Widget.qml`: the bar widget and menu.
 
 To try local changes, copy the plugin files into `~/.config/omarchy/plugins/bibstha.look-away/`. Then run `omarchy restart shell`: hot reload can leave the old service running.

@@ -12,7 +12,7 @@ Item {
   property var timer: null
   property var clockMs: 0
   property var lastWall: 0
-  property var state: ({ enabled: false, stopped: false, phase: "work", remaining_seconds: 0, label: "—", completed_short_breaks: 0, next_break: "short_break", total_seconds: 1, warning: false, posture: false, skip_wait_seconds: 0, skip_allowed: false })
+  property var state: ({ enabled: false, stopped: false, phase: "work", remaining_seconds: 0, label: "—", completed_short_breaks: 0, next_break: "short_break", total_seconds: 1, warning: false, posture: false, stretch: null, skip_wait_seconds: 0, skip_allowed: false })
   property string error: ""
   property string lastPublished: ""
 

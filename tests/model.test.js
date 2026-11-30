@@ -364,3 +364,113 @@ test("posture settings are validated", () => {
     assert.ok(Model.parseConfig(invalid).error, invalid)
   }
 })
+
+test("every stretch has its plans, figure frames and a one-line instruction", () => {
+  const fs = require("node:fs")
+  const path = require("node:path")
+  const frames = new Set(fs.readdirSync(path.join(__dirname, "../stretches")))
+  const used = new Set()
+  for (const key of Model.SHORT_STRETCHES) assert.ok(Model.STRETCHES[key].short, key)
+  for (const routine of Model.LONG_ROUTINES) {
+    assert.equal(routine.length, 3)
+    for (const key of routine) assert.ok(Model.STRETCHES[key].long, key)
+  }
+  for (const [key, s] of Object.entries(Model.STRETCHES)) {
+    assert.ok(s.how.length <= 80, `${key} instruction is ${s.how.length} characters`)
+    const count = s.cycle ? Model.FIGURE_CYCLE : Model.FIGURE_FRAMES
+    for (let i = 0; i < count; i++) {
+      const name = `${key}_${String(i).padStart(2, "0")}.webp`
+      assert.ok(frames.has(name), name)
+      used.add(name)
+    }
+    for (const kind of ["short", "long"]) {
+      if (!s[kind]) continue
+      // Every frame a plan asks for exists, for the whole of one pass through it.
+      for (let t = 0; t < 120; t += 0.05) {
+        const at = Model.stretchAt(key, kind, t)
+        assert.ok(at.frame >= 0 && at.frame < count, `${key} ${kind} frame ${at.frame} at ${t}`)
+      }
+    }
+  }
+  assert.deepEqual([...frames].filter((f) => !used.has(f)), [], "no stray frames")
+})
+
+test("a stretch demonstrates for seven seconds, then rests on the hold", () => {
+  let at = Model.stretchAt("tilt", "short", 0)
+  assert.deepEqual([at.say, at.frame, at.rep, at.demo], ["Tuck your tailbone under", 0, 1, true])
+  at = Model.stretchAt("tilt", "short", 1.5)
+  assert.deepEqual([at.say, at.frame, at.hold_left], ["Hold, breathe", 11, 3])
+  at = Model.stretchAt("tilt", "short", 0.5)
+  assert.ok(at.frame > 0 && at.frame < 11, "eases between start and hold")
+  at = Model.stretchAt("tilt", "short", 6)
+  assert.equal(at.rep, 2)
+  at = Model.stretchAt("tilt", "short", 7)
+  assert.deepEqual([at.demo, at.frame, at.say], [false, 11, "Look out the window while you hold it"])
+  at = Model.stretchAt("march", "long", 20)
+  assert.equal(at.say, "Keep going, eyes on something far away")
+  assert.equal(Model.stretchAt("tilt", "short", 1e6).demo, false)
+})
+
+test("the second side of a stretch is the mirrored figure", () => {
+  assert.equal(Model.stretchAt("side", "short", 2).mirror, false)
+  let at = Model.stretchAt("side", "short", 15)
+  assert.deepEqual([at.side, at.mirror], ["Side 2", true])
+  at = Model.stretchAt("hip", "long", 5)
+  assert.deepEqual([at.side, at.mirror, at.demo], ["Side 1", false, true])
+  at = Model.stretchAt("hip", "long", 35)
+  assert.deepEqual([at.side, at.mirror], ["Side 2", true])
+  // Marching shows one knee only; the other side isn't flipped.
+  for (let t = 0; t < 7; t += 0.1) assert.equal(Model.stretchAt("march", "long", t).mirror, false)
+})
+
+test("shoulder rolls go round a circle of frames", () => {
+  const frames = new Set()
+  for (let t = 0; t < 2.8; t += 0.05) frames.add(Model.stretchAt("rolls", "short", t).frame)
+  assert.ok(frames.size >= 12, `${frames.size} distinct frames`)
+  assert.equal(Model.stretchAt("rolls", "short", 30).frame, Model.FIGURE_CYCLE / 4)
+})
+
+test("breaks rotate through stretches, and long breaks walk through three", () => {
+  const t = Model.createTimer(config(), 0)
+  assert.equal(Model.status(t, 0).stretch, null, "nothing during work")
+  const shown = []
+  for (let i = 0; i < 6; i++) {
+    Model.startBreak(t, "short_break", 0)
+    shown.push(Model.status(t, 0).stretch.key)
+  }
+  assert.deepEqual(shown, ["tilt", "heel", "side", "rolls", "chin", "tilt"])
+  Model.startBreak(t, "long_break", 0)
+  const steps = [0, 59, 60, 121, 179].map((s) => Model.status(t, s * 1000).stretch)
+  assert.deepEqual(steps.map((s) => s.key), ["tilt", "tilt", "hip", "chin", "chin"])
+  assert.deepEqual(steps.map((s) => s.step), [0, 0, 1, 2, 2])
+  assert.equal(steps[1].step_elapsed_ms, 59000)
+  assert.equal(steps[2].step_elapsed_ms, 0)
+  assert.deepEqual(steps[0].steps.map((s) => s.name), ["Standing pelvic tilt", "Hip-flexor stretch", "Chin tucks"])
+  assert.equal(steps[0].kind, "long")
+  Model.startBreak(t, "long_break", 0)
+  assert.equal(Model.status(t, 0).stretch.key, "march", "the next long break takes the other routine")
+})
+
+test("stretches can be turned off, and the rotation survives a restart", () => {
+  const off = Model.createTimer(config({ stretches: false }), 0)
+  Model.startBreak(off, "short_break", 0)
+  assert.equal(Model.status(off, 0).stretch, null)
+  assert.equal(Model.parseConfig("stretches: false").config.stretches, false)
+  assert.equal(Model.parseConfig("stretches: yes").config.stretches, true)
+  assert.ok(Model.parseConfig("stretches: maybe").error)
+
+  const t = Model.createTimer(config(), 0)
+  Model.startBreak(t, "short_break", 0)
+  Model.startBreak(t, "short_break", 0)
+  const saved = JSON.stringify(Model.snapshot(t, 0, 1000))
+  const restored = Model.restore(saved, config(), 0, 1000)
+  assert.equal(Model.status(restored, 0).stretch.key, "heel")
+  Model.startBreak(restored, "short_break", 0)
+  assert.equal(Model.status(restored, 0).stretch.key, "side")
+  const old = JSON.parse(saved)
+  delete old.shown
+  delete old.stretch
+  const fresh = Model.restore(JSON.stringify(old), config(), 0, 1000)
+  Model.startBreak(fresh, "short_break", 0)
+  assert.equal(Model.status(fresh, 0).stretch.key, "tilt", "state saved before stretches existed starts over")
+})

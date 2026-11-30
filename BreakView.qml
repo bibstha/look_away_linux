@@ -4,6 +4,9 @@ Item {
     id: root
     required property var session
     readonly property bool longBreak: session.state.phase === "long_break"
+    // The stretch card sits beside the countdown on screens wide enough for both.
+    readonly property var stretch: session.state.stretch || null
+    readonly property bool showStretch: stretch !== null && width >= 1100
     Canvas {
         anchors.fill: parent
         onWidthChanged: requestPaint()
@@ -35,9 +38,12 @@ Item {
         Text { text: "look away"; color: "#e9dfe8"; font.family: "Inter"; font.pixelSize: 15; font.weight: Font.DemiBold }
     }
     Column {
-        anchors.centerIn: parent
+        id: eyes
+        anchors.verticalCenter: parent.verticalCenter
+        anchors.verticalCenterOffset: -24
+        x: root.showStretch ? (root.width - width - 64 - card.width) / 2 : (root.width - width) / 2
         spacing: 24
-        width: Math.min(parent.width - 40, 600)
+        width: root.showStretch ? 500 : Math.min(parent.width - 40, 600)
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.longBreak ? "A LITTLE TIME FOR YOURSELF" : "A MOMENT FOR YOUR EYES"
@@ -47,9 +53,10 @@ Item {
         Text {
             width: parent.width
             horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
             text: root.longBreak ? "Step away.\nCome back refreshed." : "Look away.\nLet your eyes wander."
             color: "#fff9f3"
-            font.family: "Inter Display"; font.pixelSize: Math.min(58, root.width / 13); font.weight: Font.DemiBold
+            font.family: "Inter Display"; font.pixelSize: root.showStretch ? 46 : Math.min(58, root.width / 13); font.weight: Font.DemiBold
             lineHeight: 1.05
         }
         Text {
@@ -96,10 +103,19 @@ Item {
         }
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
+            visible: !root.showStretch
             text: "Nothing to do. Just a little room to breathe."
             font.family: "Inter"; font.pixelSize: 14; font.weight: Font.Medium
             color: "#fff1f8"
         }
+    }
+    Loader {
+        id: card
+        active: root.showStretch
+        width: item ? item.implicitWidth : 0
+        x: eyes.x + eyes.width + 64
+        anchors.verticalCenter: eyes.verticalCenter
+        sourceComponent: StretchCard { stretch: root.stretch }
     }
     Column {
         anchors.horizontalCenter: parent.horizontalCenter

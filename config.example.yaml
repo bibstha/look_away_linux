@@ -13,3 +13,6 @@ warning_duration: 8s
 # as a reminder to sit up straight. Set posture_every to 0s to disable it.
 posture_every: 10m
 posture_duration: 5s
+# Breaks show a simple stretch, demonstrated for a few seconds and then dimmed
+# so you can look away while you do it. Set to false for eye breaks only.
+stretches: true
