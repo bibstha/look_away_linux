@@ -9,11 +9,21 @@ A small Omarchy plugin that reminds you to give your eyes a rest. Built for **Hy
 
 ## Screenshots
 
-### Break screen
+### Short break
 
-The actual full-screen Wayland overlay, with its live countdown and break controls.
+The full-screen overlay with its countdown and break controls. Beside it, a stretch to do while you look away: the figure demonstrates it for a few seconds, then dims.
 
-![Look Away break screen showing the countdown, postpone buttons, and Skip control](docs/screenshots/break-screen.png)
+![Short break screen: the countdown on the left and a heel-raise stretch card on the right, with the figure's hands on a wall](docs/screenshots/break-screen.png)
+
+### Long break
+
+Three one-minute stretches, with the instruction for the moment, a hold countdown and the steps ahead.
+
+![Long break screen: the countdown on the left and the second of three stretches, a hip-flexor stretch at a desk, on the right](docs/screenshots/long-break.png)
+
+### The stretches
+
+![The eight stretches at their hold: pelvic tilt, heel raises, side bends, shoulder rolls, chin tucks, hip-flexor stretch, hamstring stretch and marching on the spot](docs/screenshots/stretches.png)
 
 ### Omarchy bar menu
 
