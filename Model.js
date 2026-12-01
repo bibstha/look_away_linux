@@ -64,19 +64,25 @@ var BOOLEANS = { "true": true, yes: true, on: true, "false": false, no: false, o
 // The names the configuration uses for each move, which are clearer than the frame file names.
 var STRETCH_NAMES = {
   pelvic_tilt: "tilt", heel_raises: "heel", side_bends: "side", shoulder_rolls: "rolls",
-  chin_tucks: "chin", hip_flexor: "hip", hamstring: "ham", march: "march"
+  chin_tucks: "chin", hip_flexor: "hip", hamstring: "ham", march: "march",
+  belly_draw_in: "drawin", ribs_down_exhale: "exhale", glute_squeeze: "squeeze", pelvic_floor_lift: "floorlift",
+  single_leg_stand: "oneleg", slow_knee_lift: "kneelift", wall_flat_back: "wallback", wall_dead_bug: "wallbug",
+  shallow_wall_sit: "wallsit", mini_squat: "squat", wall_plank: "wallplank", suitcase_hold: "suitcase"
 }
 
 // true, false, or the moves to use: "pelvic_tilt, chin_tucks" or "[pelvic_tilt, chin_tucks]".
+// "core" stands for every core move, and can be mixed with names: "core, hip_flexor".
 function parseStretches(value) {
   if (Object.prototype.hasOwnProperty.call(BOOLEANS, value)) return { value: BOOLEANS[value] }
   var names = value.replace(/^\[(.*)\]$/, "$1").split(",").map(function (n) { return n.trim() })
   var keys = []
   for (var i = 0; i < names.length; i++) {
-    if (!Object.prototype.hasOwnProperty.call(STRETCH_NAMES, names[i])) {
-      return { error: "stretches must be true, false or a list of: " + Object.keys(STRETCH_NAMES).join(", ") }
+    var add = names[i] === "core" ? CORE_STRETCHES
+      : Object.prototype.hasOwnProperty.call(STRETCH_NAMES, names[i]) ? [STRETCH_NAMES[names[i]]] : null
+    if (add === null) {
+      return { error: "Unknown stretch: " + (names[i] || "(empty)") + ". Use true, false, core or names from docs/exercises.md" }
     }
-    if (keys.indexOf(STRETCH_NAMES[names[i]]) < 0) keys.push(STRETCH_NAMES[names[i]])
+    for (var j = 0; j < add.length; j++) if (keys.indexOf(add[j]) < 0) keys.push(add[j])
   }
   return { value: keys }
 }
@@ -398,12 +404,15 @@ var DEMO_SECONDS = 7
 
 function reps(n, steps) { return { reps: n, seq: steps } }
 
+var KNEE_LIFT = [{ to: 1, d: 1.5, say: "Draw in, lift one knee slowly" }, { hold: 1.5, say: "Keep your pelvis still" }, { to: 0, d: 1.5, say: "Lower slowly" }, { to: 2, d: 1.5, say: "Now the other knee" }, { hold: 1.5, say: "Keep your pelvis still" }, { to: 0, d: 1.5, say: "Lower slowly" }]
+var WALL_BACK = [{ to: 1, d: 1, say: "Draw in, press your lower back to the wall" }, { hold: 5, say: "Hold, keep breathing" }, { to: 0, d: 1, say: "Release" }, { hold: 0.5, say: "Release" }]
+
 var STRETCHES = {
   tilt: {
     name: "Standing pelvic tilt", area: "Pelvis", poses: [[0, 0], [1, 0]],
-    how: "Soften your knees, tuck your tailbone under, flatten your lower back.",
-    short: { dose: "5 \u00d7 3 s", plan: reps(5, [{ to: 1, d: 1, say: "Tuck your tailbone under" }, { hold: 3, say: "Hold, breathe" }, { to: 0, d: 1, say: "Release" }, { hold: 0.5, say: "Release" }]) },
-    long: { dose: "10 \u00d7 3 s", plan: reps(10, [{ to: 1, d: 1, say: "Tuck your tailbone under" }, { hold: 3, say: "Hold, breathe" }, { to: 0, d: 1, say: "Release" }, { hold: 0.5, say: "Release" }]) }
+    how: "Soften your knees, draw your belly button in, then tuck your tailbone under.",
+    short: { dose: "5 \u00d7 3 s", plan: reps(5, [{ to: 1, d: 1, say: "Draw in, tuck your tailbone under" }, { hold: 3, say: "Hold, breathe" }, { to: 0, d: 1, say: "Release" }, { hold: 0.5, say: "Release" }]) },
+    long: { dose: "10 \u00d7 3 s", plan: reps(10, [{ to: 1, d: 1, say: "Draw in, tuck your tailbone under" }, { hold: 3, say: "Hold, breathe" }, { to: 0, d: 1, say: "Release" }, { hold: 0.5, say: "Release" }]) }
   },
   heel: {
     name: "Heel raises", area: "Calves", poses: [[0, 0], [1, 0]],
@@ -441,10 +450,76 @@ var STRETCHES = {
     name: "March on the spot", area: "Whole body", poses: [[0, 0], [1, 0], [1, 0]],
     how: "Lift your knees in turn and swing your arms.",
     long: { dose: "1 minute", plan: reps(17, [{ to: 1, d: 0.9, say: "Lift your knee" }, { to: 0, d: 0.9, say: "Swing your arms" }, { to: 2, d: 0.9, say: "Now the other knee" }, { to: 0, d: 0.9, say: "Swing your arms" }]) }
+  },
+  drawin: {
+    name: "Belly-button draw-in", area: "Deep core", poses: [[0, 0], [1, 0]],
+    how: "Gently draw your belly button toward your spine and keep breathing.",
+    short: { dose: "3 \u00d7 8 s", plan: reps(3, [{ to: 1, d: 1, say: "Draw your belly button in" }, { hold: 8, say: "Hold it gently, keep breathing" }, { to: 0, d: 1, say: "Let go" }, { hold: 0.5, say: "Let go" }]) },
+    long: { dose: "5 \u00d7 10 s", plan: reps(5, [{ to: 1, d: 1, say: "Draw your belly button in" }, { hold: 10, say: "Hold it gently, keep breathing" }, { to: 0, d: 1, say: "Let go" }]) }
+  },
+  exhale: {
+    name: "Ribs-down exhale", area: "Deep core", poses: [[0, 0], [1, 0]],
+    how: "Breathe out slowly through pursed lips until your lower ribs drop.",
+    short: { dose: "4 slow breaths", plan: reps(4, [{ to: 1, d: 4, say: "Breathe out slowly, ribs down" }, { hold: 1, say: "Feel your belly firm" }, { to: 0, d: 3, say: "Breathe in through your nose" }]) }
+  },
+  squeeze: {
+    name: "Glute squeeze", area: "Glutes", poses: [[0, 0], [1, 0]],
+    how: "Squeeze your buttocks without leaning back; your tailbone tucks slightly.",
+    short: { dose: "5 \u00d7 4 s", plan: reps(5, [{ to: 1, d: 0.6, say: "Squeeze your glutes" }, { hold: 4, say: "Hold, don't lean back" }, { to: 0, d: 0.6, say: "Release" }, { hold: 0.8, say: "Release" }]) },
+    long: { dose: "10 \u00d7 4 s", plan: reps(10, [{ to: 1, d: 0.6, say: "Squeeze your glutes" }, { hold: 4, say: "Hold, don't lean back" }, { to: 0, d: 0.6, say: "Release" }, { hold: 0.8, say: "Release" }]) }
+  },
+  floorlift: {
+    name: "Pelvic-floor lift", area: "Pelvic floor", poses: [[0, 0], [1, 0]],
+    how: "Gently lift your pelvic floor as you draw in, then let go fully.",
+    short: { dose: "4 \u00d7 5 s", plan: reps(4, [{ to: 1, d: 1, say: "Lift and draw in" }, { hold: 5, say: "Hold, keep breathing" }, { to: 0, d: 1, say: "Let go fully" }, { hold: 1, say: "Let go fully" }]) }
+  },
+  oneleg: {
+    name: "Single-leg stand", area: "Core and hips", poses: [[0, 0], [1, 0], [1, 1]],
+    how: "Draw in, lift one foot a little and keep your hips level.",
+    short: { dose: "12 s each side", plan: reps(1, [{ to: 1, d: 1.5, say: "Draw in, lift one foot", side: "Side 1" }, { hold: 12, say: "Keep your hips level", side: "Side 1" }, { to: 0, d: 1, say: "Foot down" }, { to: 2, d: 1.5, say: "Now the other foot", side: "Side 2" }, { hold: 12, say: "Keep your hips level", side: "Side 2" }, { to: 0, d: 1, say: "Foot down" }]) }
+  },
+  kneelift: {
+    name: "Slow knee lift", area: "Deep core", poses: [[0, 0], [1, 0], [1, 0]],
+    how: "Draw in, lift one knee slowly and keep your pelvis and back still.",
+    short: { dose: "3 each side", plan: reps(3, KNEE_LIFT) },
+    long: { dose: "6 each side", plan: reps(6, KNEE_LIFT) }
+  },
+  wallback: {
+    name: "Wall flat-back", area: "Deep core", poses: [[0, 0], [1, 0]],
+    how: "Back to a wall, heels a little forward: press your lower back flat against it.",
+    short: { dose: "4 \u00d7 5 s", plan: reps(4, WALL_BACK) },
+    long: { dose: "8 \u00d7 5 s", plan: reps(8, WALL_BACK) }
+  },
+  wallbug: {
+    name: "Wall dead bug", area: "Deep core", poses: [[0, 0], [1, 0], [1, 0]],
+    how: "Lower back flat on the wall, arms forward, lift one knee at a time.",
+    long: { dose: "6 each side", plan: reps(6, [{ to: 1, d: 1.5, say: "Back flat, lift one knee" }, { hold: 1.5, say: "Keep your back on the wall" }, { to: 0, d: 1.5, say: "Lower slowly" }, { to: 2, d: 1.5, say: "Now the other knee" }, { hold: 1.5, say: "Keep your back on the wall" }, { to: 0, d: 1.5, say: "Lower slowly" }]) }
+  },
+  wallsit: {
+    name: "Shallow wall sit", area: "Core and thighs", poses: [[0, 0], [1, 0]],
+    how: "Lower back flat on the wall, slide a little way down and hold.",
+    long: { dose: "3 \u00d7 15 s", plan: reps(3, [{ to: 1, d: 2, say: "Slide a little way down" }, { hold: 15, say: "Hold, back flat on the wall" }, { to: 0, d: 2, say: "Slide back up" }, { hold: 1, say: "Slide back up" }]) }
+  },
+  squat: {
+    name: "Braced mini squat", area: "Glutes", poses: [[0, 0], [1, 0]],
+    how: "Draw in, sit back a quarter of the way, stand by squeezing your glutes.",
+    long: { dose: "12 slow", plan: reps(12, [{ to: 1, d: 2, say: "Draw in, sit back a little" }, { to: 0, d: 2, say: "Squeeze your glutes to stand" }, { hold: 1, say: "Stand tall" }]) }
+  },
+  wallplank: {
+    name: "Wall plank", area: "Deep core", poses: [[0, 0], [1, 0]],
+    how: "Hands on a wall at chest height, step back, body straight, belly drawn in.",
+    long: { dose: "3 \u00d7 15 s", plan: reps(3, [{ to: 1, d: 2, say: "Draw in, body straight" }, { hold: 15, say: "Hold, no sagging" }, { to: 0, d: 2, say: "Ease off" }, { hold: 1, say: "Ease off" }]) }
+  },
+  suitcase: {
+    name: "Suitcase hold", area: "Side core", poses: [[0, 0], [1, 0], [0, 1], [1, 1]],
+    how: "Hold a bag in one hand and stand tall without leaning.",
+    long: { dose: "25 s each side", plan: reps(1, [{ to: 1, d: 2, say: "Stand tall, don't lean", side: "Side 1" }, { hold: 25, say: "Hold, shoulders level", side: "Side 1" }, { to: 0, d: 1, say: "Put it down" }, { to: 2, d: 2, say: "Swap hands" }, { to: 3, d: 1, say: "Stand tall, don't lean", side: "Side 2" }, { hold: 25, say: "Hold, shoulders level", side: "Side 2" }, { to: 2, d: 1, say: "Put it down" }, { hold: 3, say: "Relax" }]) }
   }
 }
-var SHORT_STRETCHES = ["tilt", "heel", "side", "rolls", "chin"]
-var LONG_ROUTINES = [["tilt", "hip", "chin"], ["march", "ham", "rolls"]]
+var SHORT_STRETCHES = ["tilt", "drawin", "heel", "squeeze", "side", "exhale", "rolls", "oneleg", "chin", "kneelift", "floorlift", "wallback"]
+var LONG_ROUTINES = [["tilt", "hip", "chin"], ["wallback", "wallbug", "squat"], ["march", "ham", "rolls"], ["drawin", "wallplank", "wallsit"], ["kneelift", "suitcase", "squeeze"]]
+// The moves that build the deep front core, for `stretches: core`.
+var CORE_STRETCHES = ["tilt", "drawin", "exhale", "squeeze", "floorlift", "oneleg", "kneelift", "wallback", "wallbug", "wallsit", "squat", "wallplank", "suitcase"]
 
 function stepLength(s) { return s.d !== undefined ? s.d : s.hold }
 
@@ -500,13 +575,25 @@ function restFrame(stretch, plan, to) {
   return { frame: hold.frame, mirror: stretch.poses[to][1] === 1 }
 }
 
-// The rotations for this configuration: the moves it leaves out are dropped, and so is a routine left empty.
+// The rotations for this configuration. With every move on, long breaks take the routines above in
+// turn. With a chosen list, they walk through the chosen long-break moves three at a time, in the
+// routines' order, wrapping round, so every move gets its turn.
 function rotations(setting) {
-  var on = function (key) { return setting === true || (Array.isArray(setting) && setting.indexOf(key) >= 0) }
-  return {
-    short: SHORT_STRETCHES.filter(on).map(function (key) { return [key] }),
-    long: LONG_ROUTINES.map(function (routine) { return routine.filter(on) }).filter(function (r) { return r.length > 0 })
+  if (setting === true) {
+    return { short: SHORT_STRETCHES.map(function (key) { return [key] }), long: LONG_ROUTINES }
   }
+  var chosen = Array.isArray(setting) ? setting : []
+  var on = function (key) { return chosen.indexOf(key) >= 0 }
+  var order = []
+  LONG_ROUTINES.forEach(function (routine) {
+    routine.forEach(function (key) { if (on(key) && order.indexOf(key) < 0) order.push(key) })
+  })
+  var long = []
+  if (order.length > 0 && order.length <= 3) long.push(order)
+  for (var start = 0; order.length > 3 && (start === 0 || start % order.length !== 0); start += 3) {
+    long.push([0, 1, 2].map(function (i) { return order[(start + i) % order.length] }))
+  }
+  return { short: SHORT_STRETCHES.filter(on).map(function (key) { return [key] }), long: long }
 }
 
 // The stretch for the current break, `elapsed` ms in, or null when none is enabled for it.
@@ -558,6 +645,8 @@ if (typeof module !== "undefined") {
     SHORT_STRETCHES: SHORT_STRETCHES,
     LONG_ROUTINES: LONG_ROUTINES,
     STRETCH_NAMES: STRETCH_NAMES,
+    CORE_STRETCHES: CORE_STRETCHES,
+    rotations: rotations,
     FIGURE_FRAMES: FIGURE_FRAMES,
     FIGURE_CYCLE: FIGURE_CYCLE,
     DEMO_SECONDS: DEMO_SECONDS,

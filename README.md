@@ -23,7 +23,9 @@ Three one-minute stretches, with the instruction for the moment, a hold countdow
 
 ### The stretches
 
-![The eight stretches at their hold: pelvic tilt, heel raises, side bends, shoulder rolls, chin tucks, hip-flexor stretch, hamstring stretch and marching on the spot](docs/screenshots/stretches.png)
+![The twenty moves at their hold, core moves first: belly-button draw-in, ribs-down exhale, pelvic tilt, glute squeeze, pelvic-floor lift, single-leg stand, slow knee lift, wall flat-back, wall dead bug, shallow wall sit, mini squat, wall plank, suitcase hold, then heel raises, side bends, shoulder rolls, chin tucks, hip-flexor stretch, hamstring stretch and marching on the spot](docs/screenshots/stretches.png)
+
+Each move, its instruction and the pages to check it against are in [docs/exercises.md](docs/exercises.md).
 
 ### Omarchy bar menu
 
@@ -38,7 +40,7 @@ The actual menu using Omarchy’s native components and current theme.
 - The bar displays whole minutes, then seconds during the final minute: `30`, `29`, … `2`, `60`, `59`, …
 - A click-through heads-up appears **one minute before** a scheduled break and disappears after **8 seconds**.
 - A click-through badge follows the pointer during the **last 5 seconds**.
-- Each break shows a **stretch** you can do standing at your desk. A rendered figure demonstrates it for **7 seconds**, then dims so you can look into the distance while you do it. Short breaks show one move with a single line of instruction; long breaks walk through three one-minute moves, such as a pelvic tilt, a hip-flexor stretch and chin tucks. Moves rotate, so none repeats until all have shown. None arches the lower back.
+- Each break shows a **stretch** you can do standing at your desk. A rendered figure demonstrates it for **7 seconds**, then dims so you can look into the distance while you do it. Short breaks show one move with a single line of instruction; long breaks walk through three one-minute moves, such as a wall flat-back, a wall dead bug and mini squats. Thirteen of the twenty moves build the deep front core; `stretches: core` shows only those. Moves rotate, so none repeats until all have shown. None arches the lower back.
 - Every **10 minutes** of work, a click-through arrow sweeps up every screen for **5 seconds** as a nudge to sit up straight. It counts work time only, starts over after each break and on resume, and stays out of the way of the break heads-up and the final countdown.
 - An opaque Wayland **overlay layer** covers every connected screen during breaks, including the bar and fullscreen apps. It is not a tiled or ordinary fullscreen application window.
 - The break screen displays a large countdown and closes automatically when time is up. Then a fresh work session starts.
@@ -90,7 +92,7 @@ posture_duration: 5s
 stretches: true
 ```
 
-Durations accept units such as `s`, `m`, and `h`. Work and break durations must be between one second and seven days. Set `long_break_every: 0` for manual long breaks only. Set either warning duration to `0s` to disable the heads-up. Set `stretches: false` for eye breaks without stretches, or list the moves you want, such as `stretches: pelvic_tilt, chin_tucks, hip_flexor` (see [Stretches](#stretches) for the names). Set `posture_every: 0s` to disable the posture nudge; `posture_duration` is at most 60 seconds and shorter than `posture_every`. The pointer badge remains enabled for the final five seconds.
+Durations accept units such as `s`, `m`, and `h`. Work and break durations must be between one second and seven days. Set `long_break_every: 0` for manual long breaks only. Set either warning duration to `0s` to disable the heads-up. Set `stretches: false` for eye breaks without stretches, `stretches: core` for the core moves only, or list the moves you want, such as `stretches: core, hip_flexor` or `stretches: pelvic_tilt, chin_tucks` (see [Stretches](#stretches) for the names). Set `posture_every: 0s` to disable the posture nudge; `posture_duration` is at most 60 seconds and shorter than `posture_every`. The pointer badge remains enabled for the final five seconds.
 
 Click **Reload configuration** in the menu, or run `omarchy-shell bibstha.look-away reload`. Reload validates the file and starts a fresh work session; a bad file leaves the running timer intact. Partial YAML files inherit defaults. Unknown keys are rejected to catch typos. A missing file uses defaults.
 
@@ -132,16 +134,28 @@ The overlay is a reminder, not a security lock screen. Hyprland compositor short
 
 ## Stretches
 
-The moves were chosen from occupational-health guidance (CCOHS, SafeWork NSW and NHS physiotherapy leaflets) for standing at a desk with no equipment or floor space:
+Every move is done standing, with no equipment or floor space, and none arches the lower back. Most need nothing; a few use a wall, the desk, a low step or a bag. [docs/exercises.md](docs/exercises.md) shows each one with its instruction, dose and sources, and says how well each is sourced.
 
-- **Short breaks:** standing pelvic tilt, heel raises against a wall, side bends, shoulder rolls, chin tucks.
-- **Long breaks:** a pelvic tilt, a hip-flexor stretch at the desk and chin tucks; or marching on the spot, a hamstring stretch on a low step and shoulder rolls.
+- **Core:** belly-button draw-in, ribs-down exhale, standing pelvic tilt, glute squeeze, pelvic-floor lift, single-leg stand, slow knee lift, wall flat-back, wall dead bug, shallow wall sit, braced mini squat, wall plank and suitcase hold. These train the deep front core, the muscles that hold the pelvis from the front so the lower back doesn't do all the work. Most start the same way: draw your belly button gently in and keep breathing.
+- **Stretches and movement:** heel raises against a wall, side bends, shoulder rolls, chin tucks, a hip-flexor stretch at the desk, a hamstring stretch on a low step, and marching on the spot. They come from occupational-health guidance (CCOHS, SafeWork NSW and NHS physiotherapy leaflets).
 
-To use only some of them, list their names in `stretches`. A long-break routine keeps the moves you chose and splits the break between them; with none of its moves chosen, it is skipped, and with no long-break moves at all, long breaks have no stretch.
+By default, short breaks take every short-break move in turn, and long breaks take five fixed routines of three in turn. To choose, list names in `stretches`; `core` stands for all thirteen core moves and can be combined with names, as in `stretches: core, hip_flexor`. Short breaks take the chosen short-break moves in turn. Long breaks walk through the chosen long-break moves three at a time, so each gets its turn; with one or two chosen, they share the break, and with none chosen, long breaks have no stretch.
 
 | Name in `stretches` | Move | Breaks |
 | --- | --- | --- |
+| `belly_draw_in` | Belly-button draw-in | Short and long |
+| `ribs_down_exhale` | Ribs-down exhale | Short |
 | `pelvic_tilt` | Standing pelvic tilt | Short and long |
+| `glute_squeeze` | Glute squeeze | Short and long |
+| `pelvic_floor_lift` | Pelvic-floor lift | Short |
+| `single_leg_stand` | Single-leg stand | Short |
+| `slow_knee_lift` | Slow knee lift | Short and long |
+| `wall_flat_back` | Wall flat-back | Short and long |
+| `wall_dead_bug` | Wall dead bug | Long |
+| `shallow_wall_sit` | Shallow wall sit | Long |
+| `mini_squat` | Braced mini squat | Long |
+| `wall_plank` | Wall plank | Long |
+| `suitcase_hold` | Suitcase hold | Long |
 | `heel_raises` | Heel raises | Short |
 | `side_bends` | Side bends | Short |
 | `shoulder_rolls` | Shoulder rolls | Short and long |
@@ -150,7 +164,7 @@ To use only some of them, list their names in `stretches`. A long-break routine 
 | `hamstring` | Hamstring stretch | Long |
 | `march` | March on the spot | Long |
 
-The honest claim is modest: getting up and moving regularly eases the stiffness of long sitting. Stretches on a break are not a treatment for back pain, and the pelvic-tilt, hip-flexor, hamstring and marching instructions have not yet been reviewed by a physiotherapist. These are general stretches, not medical advice. If you have a back, neck or shoulder condition, or pain that persists, ask a health professional first. Move gently, and stop if anything hurts or you feel dizzy.
+The honest claim is modest: getting up and moving regularly eases the stiffness of long sitting. Stretches on a break are not a treatment for back pain, and none of the instructions has yet been reviewed by a physiotherapist. These are general exercises, not medical advice. If you have a back, neck or shoulder condition, or pain that persists, ask a health professional first. Move gently, and stop if anything hurts or you feel dizzy.
 
 The figure is a gender-neutral MakeHuman mannequin in a plain T-shirt and jeans, posed and rendered in Blender by `tools/figures/render`. The mannequin and clothing come from MakeHuman's CC0 system assets; the frames in `stretches/` are part of this project under its MIT licence.
 

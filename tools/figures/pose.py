@@ -95,6 +95,9 @@ def hands(targets, palms=None):
             r = rest.to_3x3().to_4x4()
             if palms == "down":
                 r = Matrix.Rotation(math.radians(-90 * side), 4, Y) @ Matrix.Rotation(math.radians(-90), 4, X) @ r
+            elif palms == "belly":
+                # Fingers toward the middle, palm flat on the front of the body.
+                r = Matrix.Rotation(math.radians(-90), 4, X) @ Matrix.Rotation(math.radians(90 * side), 4, Y) @ r
             else:
                 r = Matrix.Rotation(math.radians(90 * side), 4, Z) @ Matrix.Rotation(math.radians(180), 4, X) @ r
             c = pb("hand_" + s).constraints.new("COPY_ROTATION")
@@ -206,6 +209,28 @@ def soft_side(bones, xside):
             x = (o.matrix_world @ v.co).x * xside
             a.data[v.index].value = min(1.0, s * 1.3) * max(0.0, min(1.0, (x - 0.02) / 0.08))
 
+def soft_mask(bones, mask, k=1.0, keep=False):
+    # A soft highlight on the named bones' skin where mask(rest position) is above 0, scaled by k so it can fade in.
+    want = set(bones)
+    for o in meshes():
+        gname = {g.index: g.name for g in o.vertex_groups}
+        a = o.data.attributes.get("hl") or o.data.attributes.new("hl", "FLOAT", "POINT")
+        for v in o.data.vertices:
+            w = sum(g.weight for g in v.groups if gname.get(g.group) in want)
+            val = min(1.0, w * 1.3) * max(0.0, min(1.0, mask(o.matrix_world @ v.co))) * k
+            a.data[v.index].value = max(val, a.data[v.index].value) if keep else val
+
+def ramp(x, a, b):
+    return max(0.0, min(1.0, (x - a) / (b - a)))
+
+CORE = ["pelvis", "spine_01", "spine_02"]
+def belly(k, low=0.86, high=1.12, bones=CORE, keep=False):
+    # The front of the trunk, between the hips and the lower ribs: the deep abdominals.
+    soft_mask(bones, lambda c: ramp(-c.y, 0.02, 0.07) * ramp(c.z, low, low + 0.03) * ramp(-c.z, -high, -high + 0.04), k, keep)
+
+def glutes(k):
+    soft_mask(["pelvis", "thigh_l", "thigh_r"], lambda c: ramp(c.y, 0.0, 0.05) * ramp(c.z, 0.72, 0.78) * ramp(-c.z, -1.0, -0.96), k)
+
 def flex(s, deg):
     # Turns a foot about its ankle after it is planted (toes up for positive degrees).
     c = pb("foot_" + s).constraints[-1]
@@ -227,6 +252,8 @@ def tilt(f):
     hip = {s: head("thigh_" + s) for s in "lr"}
     hands({s: hip[s] + Vector(((0.13 if s == "l" else -0.13), 0.0, 0.07)) for s in "lr"})
     plant(feet); tint(["pelvis"]); camera()
+    if SOFT:
+        belly(0.3 + 0.7 * f, keep=True)
 
 def chin(f):
     feet = stand(); floor()
@@ -293,8 +320,113 @@ def march(f):
     flex("r", -10 * f)
     tint(["thigh_r"]); camera()
 
+def hips_hands():
+    hip = {s: head("thigh_" + s) for s in "lr"}
+    hands({s: hip[s] + Vector(((0.13 if s == "l" else -0.13), 0.0, 0.07)) for s in "lr"})
+
+def drawin(f):
+    # Hands on the lower belly; nothing moves but the highlight, which comes on as the belly draws in.
+    feet = stand(); floor()
+    hands({"l": (0.11, -0.17, 0.97), "r": (-0.11, -0.17, 0.97)}, palms="belly")
+    plant(feet); belly(0.25 + 0.75 * f); camera()
+
+def exhale(f):
+    # Hands on the lower ribs, which drop a little as the breath goes out.
+    feet = stand(); floor()
+    rot("spine_02", X, 3 * f); rot("spine_03", X, 3 * f)
+    hands({"l": (0.12, -0.15, 1.12), "r": (-0.12, -0.15, 1.12)}, palms="belly")
+    plant(feet); belly(0.25 + 0.75 * f, low=0.98, high=1.24, bones=["spine_01", "spine_02", "spine_03"]); camera()
+
+def squeeze(f):
+    feet = stand(); floor()
+    rot("pelvis", X, -4 * f); rot("spine_01", X, 3 * f)
+    plant(feet); glutes(0.2 + 0.8 * f); camera()
+
+def floorlift(f):
+    # The pelvic floor itself isn't drawn; the lower belly lights up with it.
+    feet = stand(); floor()
+    hips_hands()
+    plant(feet); belly(0.2 + 0.8 * f, low=0.86, high=0.99); camera()
+
+def oneleg(f):
+    feet = stand(); floor()
+    hips_hands()
+    plant(feet, {"r": (0, 0.12 * f, 0.17 * f)})
+    belly(1.0); front_camera()
+
+def kneelift(f):
+    feet = stand(); floor()
+    hips_hands()
+    plant(feet, {"r": (0, -0.16 * f, 0.34 * f)})
+    flex("r", -10 * f)
+    belly(0.5 + 0.5 * f); camera()
+
+WALL_BACK = 0.135
+def back_to_wall(feet_forward=0.1, drop=0.04):
+    # Back against a wall behind, heels a little forward and knees soft.
+    feet = stand(); floor()
+    prop("wall", (1.2, 0.04, 2.2), (0, WALL_BACK + 0.02, 1.1))
+    move("pelvis", (0, 0.025, -drop))
+    return feet, {"l": (0, -feet_forward, 0), "r": (0, -feet_forward, 0)}
+
+def wallback(f):
+    feet, off = back_to_wall()
+    rot("pelvis", X, -10 * f); rot("spine_01", X, 7 * f)
+    move("pelvis", (0, 0.012 * f, -0.012 * f))
+    plant(feet, off); belly(0.3 + 0.7 * f); camera(centre_y=0.0)
+
+def wallbug(f):
+    feet, off = back_to_wall()
+    rot("pelvis", X, -10); rot("spine_01", X, 7)
+    move("pelvis", (0, 0.012, -0.012))
+    hands({"l": (0.18, -0.42, 1.25), "r": (-0.18, -0.42, 1.25)})
+    off["r"] = (0, -0.1 - 0.16 * f, 0.30 * f)
+    plant(feet, off); flex("r", -10 * f); belly(1.0); camera(centre_y=0.0)
+
+def wallsit(f):
+    feet, off = back_to_wall(feet_forward=0.1 + 0.2 * f, drop=0.04 + 0.13 * f)
+    rot("pelvis", X, -6); rot("spine_01", X, 4)
+    plant(feet, off); belly(1.0); camera(centre_y=-0.05)
+
+def squat(f):
+    feet = stand(); floor()
+    move("pelvis", (0, 0.07 * f, -0.12 * f))
+    rot("pelvis", X, 14 * f); rot("spine_01", X, 6 * f)
+    hands({"l": (0.17, -0.42, 1.12 - 0.06 * f), "r": (-0.17, -0.42, 1.12 - 0.06 * f)})
+    plant(feet); glutes(0.4 + 0.6 * f); camera()
+
+def wallplank(f):
+    # The whole body leans from the ankles onto hands on a wall at chest height.
+    feet = stand(); floor()
+    ank = head("foot_l"); ank.x = 0
+    a = 18 + 5 * f
+    rot("Root", X, a, pivot=ank)
+    wy = -0.94
+    prop("wall", (1.2, 0.04, 2.2), (0, wy - 0.02, 1.1))
+    hands({"l": (0.2, wy + 0.01, 1.18), "r": (-0.2, wy + 0.01, 1.18)}, palms="wall")
+    plant(feet); belly(0.3 + 0.7 * f); camera(centre_y=-0.4, scale=2.1)
+
+def suitcase(f):
+    # A bag in the right hand; the left side of the trunk works to keep it upright.
+    feet = stand(); floor()
+    h = head("hand_r")
+    prop("handle", (0.02, 0.10, 0.10), (h.x - 0.01, h.y - 0.01, h.z - 0.17))
+    prop("bag", (0.09, 0.36, 0.26), (h.x - 0.01, h.y - 0.01, h.z - 0.33))
+    plant(feet)
+    if SOFT:
+        soft_side(["spine_01", "spine_02", "spine_03", "pelvis"], 1)
+        o_k = 0.3 + 0.7 * f
+        for o in meshes():
+            a = o.data.attributes["hl"]
+            for d in a.data:
+                d.value *= o_k
+    front_camera()
+
 LOOPS = {"tilt": "pingpong", "chin": "pingpong", "hip": "pingpong", "heel": "pingpong", "side": "pingpong",
-         "rolls": "cycle", "ham": "pingpong", "march": "pingpong"}
+         "rolls": "cycle", "ham": "pingpong", "march": "pingpong",
+         "drawin": "pingpong", "exhale": "pingpong", "squeeze": "pingpong", "floorlift": "pingpong",
+         "oneleg": "pingpong", "kneelift": "pingpong", "wallback": "pingpong", "wallbug": "pingpong",
+         "wallsit": "pingpong", "squat": "pingpong", "wallplank": "pingpong", "suitcase": "pingpong"}
 
 PINK = (1.0, 0.30, 0.52, 1)
 
@@ -361,6 +493,8 @@ plain_shirt()
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 if "cycles" in args:
     cycles(); args.remove("cycles")
+if args and args[0].startswith("samples="):
+    sc.cycles.samples = int(args.pop(0).split("=")[1])
 frames = 0
 if args and args[0].startswith("frames="):
     frames = int(args.pop(0).split("=")[1])

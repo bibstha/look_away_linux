@@ -377,6 +377,10 @@ test("every stretch has its plans, figure frames and a one-line instruction", ()
   }
   for (const [key, s] of Object.entries(Model.STRETCHES)) {
     assert.ok(s.how.length <= 80, `${key} instruction is ${s.how.length} characters`)
+    // A short plan fits a 30-second break; a long one, a third of a three-minute break.
+    const length = (kind) => s[kind].plan.reps * s[kind].plan.seq.reduce((n, step) => n + (step.d ?? step.hold), 0)
+    if (s.short) assert.ok(length("short") <= 33, `${key} short plan is ${length("short")} s`)
+    if (s.long) assert.ok(length("long") >= 50 && length("long") <= 62, `${key} long plan is ${length("long")} s`)
     const count = s.cycle ? Model.FIGURE_CYCLE : Model.FIGURE_FRAMES
     for (let i = 0; i < count; i++) {
       const name = `${key}_${String(i).padStart(2, "0")}.webp`
@@ -397,7 +401,7 @@ test("every stretch has its plans, figure frames and a one-line instruction", ()
 
 test("a stretch demonstrates for seven seconds, then rests on the hold", () => {
   let at = Model.stretchAt("tilt", "short", 0)
-  assert.deepEqual([at.say, at.frame, at.rep, at.demo], ["Tuck your tailbone under", 0, 1, true])
+  assert.deepEqual([at.say, at.frame, at.rep, at.demo], ["Draw in, tuck your tailbone under", 0, 1, true])
   at = Model.stretchAt("tilt", "short", 1.5)
   assert.deepEqual([at.say, at.frame, at.hold_left], ["Hold, breathe", 11, 3])
   at = Model.stretchAt("tilt", "short", 0.5)
@@ -434,11 +438,11 @@ test("breaks rotate through stretches, and long breaks walk through three", () =
   const t = Model.createTimer(config(), 0)
   assert.equal(Model.status(t, 0).stretch, null, "nothing during work")
   const shown = []
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i <= Model.SHORT_STRETCHES.length; i++) {
     Model.startBreak(t, "short_break", 0)
     shown.push(Model.status(t, 0).stretch.key)
   }
-  assert.deepEqual(shown, ["tilt", "heel", "side", "rolls", "chin", "tilt"])
+  assert.deepEqual(shown, [...Model.SHORT_STRETCHES, "tilt"])
   Model.startBreak(t, "long_break", 0)
   const steps = [0, 59, 60, 121, 179].map((s) => Model.status(t, s * 1000).stretch)
   assert.deepEqual(steps.map((s) => s.key), ["tilt", "tilt", "hip", "chin", "chin"])
@@ -448,15 +452,18 @@ test("breaks rotate through stretches, and long breaks walk through three", () =
   assert.deepEqual(steps[0].steps.map((s) => s.name), ["Standing pelvic tilt", "Hip-flexor stretch", "Chin tucks"])
   assert.equal(steps[0].kind, "long")
   Model.startBreak(t, "long_break", 0)
-  assert.equal(Model.status(t, 0).stretch.key, "march", "the next long break takes the other routine")
+  assert.equal(Model.status(t, 0).stretch.key, "wallback", "the next long break takes the next routine")
 })
 
 test("stretches can be chosen by name", () => {
   assert.deepEqual(Model.parseConfig("stretches: chin_tucks, hip_flexor, chin_tucks").config.stretches, ["chin", "hip"])
   assert.deepEqual(Model.parseConfig("stretches: [heel_raises, march]").config.stretches, ["heel", "march"])
   assert.deepEqual(Object.values(Model.STRETCH_NAMES).sort(), Object.keys(Model.STRETCHES).sort())
-  assert.match(Model.parseConfig("stretches: chin_tucks, toe_touch").error, /list of: pelvic_tilt, .*march/)
+  assert.match(Model.parseConfig("stretches: chin_tucks, toe_touch").error, /^Unknown stretch: toe_touch\./)
   assert.ok(Model.parseConfig("stretches: chin_tucks,").error, "a trailing comma names nothing")
+
+  assert.deepEqual(Model.parseConfig("stretches: core, hip_flexor, pelvic_tilt").config.stretches, [...Model.CORE_STRETCHES, "hip"])
+  assert.ok(Model.CORE_STRETCHES.every((key) => Model.STRETCHES[key]), "core names real moves")
 
   const t = Model.createTimer(config({ stretches: ["chin", "heel", "march", "ham"] }), 0)
   const shown = []
@@ -467,11 +474,17 @@ test("stretches can be chosen by name", () => {
   assert.deepEqual(shown, ["heel", "chin", "heel"], "short breaks keep the catalogue order")
   Model.startBreak(t, "long_break", 0)
   const first = Model.status(t, 0).stretch
-  assert.deepEqual(first.steps.map((s) => s.name), ["Chin tucks"], "a routine keeps only the chosen moves")
-  assert.equal(Model.status(t, 179000).stretch.key, "chin")
-  Model.startBreak(t, "long_break", 0)
-  const second = [0, 89, 90].map((s) => Model.status(t, s * 1000).stretch)
-  assert.deepEqual(second.map((s) => s.key), ["march", "march", "ham"], "two moves split the break in halves")
+  assert.deepEqual(first.steps.map((s) => s.name), ["Chin tucks", "March on the spot", "Hamstring stretch"], "the chosen long moves, in routine order")
+
+  const two = Model.createTimer(config({ stretches: ["ham", "chin"] }), 0)
+  Model.startBreak(two, "long_break", 0)
+  const halves = [0, 89, 90].map((s) => Model.status(two, s * 1000).stretch)
+  assert.deepEqual(halves.map((s) => s.key), ["chin", "chin", "ham"], "two moves split the break in halves")
+
+  // Four or more chosen: three at a time, wrapping round, so each takes its turn first.
+  const long = Model.rotations(["tilt", "chin", "hip", "march"]).long
+  assert.deepEqual(long, [["tilt", "hip", "chin"], ["march", "tilt", "hip"], ["chin", "march", "tilt"], ["hip", "chin", "march"]])
+  assert.equal(Model.rotations(Model.CORE_STRETCHES).long.length, 10)
 
   const shortOnly = Model.createTimer(config({ stretches: ["heel"] }), 0)
   Model.startBreak(shortOnly, "long_break", 0)
@@ -493,9 +506,9 @@ test("stretches can be turned off, and the rotation survives a restart", () => {
   Model.startBreak(t, "short_break", 0)
   const saved = JSON.stringify(Model.snapshot(t, 0, 1000))
   const restored = Model.restore(saved, config(), 0, 1000)
-  assert.equal(Model.status(restored, 0).stretch.key, "heel")
+  assert.equal(Model.status(restored, 0).stretch.key, Model.SHORT_STRETCHES[1])
   Model.startBreak(restored, "short_break", 0)
-  assert.equal(Model.status(restored, 0).stretch.key, "side")
+  assert.equal(Model.status(restored, 0).stretch.key, Model.SHORT_STRETCHES[2])
   const old = JSON.parse(saved)
   delete old.shown
   delete old.stretch
