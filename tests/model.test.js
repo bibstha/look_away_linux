@@ -451,6 +451,35 @@ test("breaks rotate through stretches, and long breaks walk through three", () =
   assert.equal(Model.status(t, 0).stretch.key, "march", "the next long break takes the other routine")
 })
 
+test("stretches can be chosen by name", () => {
+  assert.deepEqual(Model.parseConfig("stretches: chin_tucks, hip_flexor, chin_tucks").config.stretches, ["chin", "hip"])
+  assert.deepEqual(Model.parseConfig("stretches: [heel_raises, march]").config.stretches, ["heel", "march"])
+  assert.deepEqual(Object.values(Model.STRETCH_NAMES).sort(), Object.keys(Model.STRETCHES).sort())
+  assert.match(Model.parseConfig("stretches: chin_tucks, toe_touch").error, /list of: pelvic_tilt, .*march/)
+  assert.ok(Model.parseConfig("stretches: chin_tucks,").error, "a trailing comma names nothing")
+
+  const t = Model.createTimer(config({ stretches: ["chin", "heel", "march", "ham"] }), 0)
+  const shown = []
+  for (let i = 0; i < 3; i++) {
+    Model.startBreak(t, "short_break", 0)
+    shown.push(Model.status(t, 0).stretch.key)
+  }
+  assert.deepEqual(shown, ["heel", "chin", "heel"], "short breaks keep the catalogue order")
+  Model.startBreak(t, "long_break", 0)
+  const first = Model.status(t, 0).stretch
+  assert.deepEqual(first.steps.map((s) => s.name), ["Chin tucks"], "a routine keeps only the chosen moves")
+  assert.equal(Model.status(t, 179000).stretch.key, "chin")
+  Model.startBreak(t, "long_break", 0)
+  const second = [0, 89, 90].map((s) => Model.status(t, s * 1000).stretch)
+  assert.deepEqual(second.map((s) => s.key), ["march", "march", "ham"], "two moves split the break in halves")
+
+  const shortOnly = Model.createTimer(config({ stretches: ["heel"] }), 0)
+  Model.startBreak(shortOnly, "long_break", 0)
+  assert.equal(Model.status(shortOnly, 0).stretch, null, "no long-break move chosen, so a plain long break")
+  Model.startBreak(shortOnly, "short_break", 0)
+  assert.equal(Model.status(shortOnly, 0).stretch.key, "heel")
+})
+
 test("stretches can be turned off, and the rotation survives a restart", () => {
   const off = Model.createTimer(config({ stretches: false }), 0)
   Model.startBreak(off, "short_break", 0)

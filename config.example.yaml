@@ -14,5 +14,8 @@ warning_duration: 8s
 posture_every: 10m
 posture_duration: 5s
 # Breaks show a simple stretch, demonstrated for a few seconds and then dimmed
-# so you can look away while you do it. Set to false for eye breaks only.
+# so you can look away while you do it. Set to false for eye breaks only, or
+# list the moves to use, for example: stretches: pelvic_tilt, chin_tucks, hip_flexor
+# Moves: pelvic_tilt, heel_raises, side_bends, shoulder_rolls, chin_tucks (short
+# breaks); pelvic_tilt, shoulder_rolls, chin_tucks, hip_flexor, hamstring, march (long).
 stretches: true

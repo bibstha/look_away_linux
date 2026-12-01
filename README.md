@@ -90,7 +90,7 @@ posture_duration: 5s
 stretches: true
 ```
 
-Durations accept units such as `s`, `m`, and `h`. Work and break durations must be between one second and seven days. Set `long_break_every: 0` for manual long breaks only. Set either warning duration to `0s` to disable the heads-up. Set `stretches: false` for eye breaks without stretches. Set `posture_every: 0s` to disable the posture nudge; `posture_duration` is at most 60 seconds and shorter than `posture_every`. The pointer badge remains enabled for the final five seconds.
+Durations accept units such as `s`, `m`, and `h`. Work and break durations must be between one second and seven days. Set `long_break_every: 0` for manual long breaks only. Set either warning duration to `0s` to disable the heads-up. Set `stretches: false` for eye breaks without stretches, or list the moves you want, such as `stretches: pelvic_tilt, chin_tucks, hip_flexor` (see [Stretches](#stretches) for the names). Set `posture_every: 0s` to disable the posture nudge; `posture_duration` is at most 60 seconds and shorter than `posture_every`. The pointer badge remains enabled for the final five seconds.
 
 Click **Reload configuration** in the menu, or run `omarchy-shell bibstha.look-away reload`. Reload validates the file and starts a fresh work session; a bad file leaves the running timer intact. Partial YAML files inherit defaults. Unknown keys are rejected to catch typos. A missing file uses defaults.
 
@@ -136,6 +136,19 @@ The moves were chosen from occupational-health guidance (CCOHS, SafeWork NSW and
 
 - **Short breaks:** standing pelvic tilt, heel raises against a wall, side bends, shoulder rolls, chin tucks.
 - **Long breaks:** a pelvic tilt, a hip-flexor stretch at the desk and chin tucks; or marching on the spot, a hamstring stretch on a low step and shoulder rolls.
+
+To use only some of them, list their names in `stretches`. A long-break routine keeps the moves you chose and splits the break between them; with none of its moves chosen, it is skipped, and with no long-break moves at all, long breaks have no stretch.
+
+| Name in `stretches` | Move | Breaks |
+| --- | --- | --- |
+| `pelvic_tilt` | Standing pelvic tilt | Short and long |
+| `heel_raises` | Heel raises | Short |
+| `side_bends` | Side bends | Short |
+| `shoulder_rolls` | Shoulder rolls | Short and long |
+| `chin_tucks` | Chin tucks | Short and long |
+| `hip_flexor` | Hip-flexor stretch | Long |
+| `hamstring` | Hamstring stretch | Long |
+| `march` | March on the spot | Long |
 
 The honest claim is modest: getting up and moving regularly eases the stiffness of long sitting. Stretches on a break are not a treatment for back pain, and the pelvic-tilt, hip-flexor, hamstring and marching instructions have not yet been reviewed by a physiotherapist. These are general stretches, not medical advice. If you have a back, neck or shoulder condition, or pain that persists, ask a health professional first. Move gently, and stop if anything hurts or you feel dizzy.
 

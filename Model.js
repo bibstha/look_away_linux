@@ -59,11 +59,27 @@ function isDurationKey(key) {
     || key === "posture_every" || key === "posture_duration"
 }
 
-function isBooleanKey(key) {
-  return key === "stretches"
+var BOOLEANS = { "true": true, yes: true, on: true, "false": false, no: false, off: false }
+
+// The names the configuration uses for each move, which are clearer than the frame file names.
+var STRETCH_NAMES = {
+  pelvic_tilt: "tilt", heel_raises: "heel", side_bends: "side", shoulder_rolls: "rolls",
+  chin_tucks: "chin", hip_flexor: "hip", hamstring: "ham", march: "march"
 }
 
-var BOOLEANS = { "true": true, yes: true, on: true, "false": false, no: false, off: false }
+// true, false, or the moves to use: "pelvic_tilt, chin_tucks" or "[pelvic_tilt, chin_tucks]".
+function parseStretches(value) {
+  if (Object.prototype.hasOwnProperty.call(BOOLEANS, value)) return { value: BOOLEANS[value] }
+  var names = value.replace(/^\[(.*)\]$/, "$1").split(",").map(function (n) { return n.trim() })
+  var keys = []
+  for (var i = 0; i < names.length; i++) {
+    if (!Object.prototype.hasOwnProperty.call(STRETCH_NAMES, names[i])) {
+      return { error: "stretches must be true, false or a list of: " + Object.keys(STRETCH_NAMES).join(", ") }
+    }
+    if (keys.indexOf(STRETCH_NAMES[names[i]]) < 0) keys.push(STRETCH_NAMES[names[i]])
+  }
+  return { value: keys }
+}
 
 function stripValue(raw) {
   var value = raw.replace(/\s+#.*$/, "").trim()
@@ -87,9 +103,10 @@ function parseConfig(text) {
     if (seen[key]) return { error: "Duplicate setting: " + key }
     seen[key] = true
     var value = stripValue(match[2])
-    if (isBooleanKey(key)) {
-      if (!Object.prototype.hasOwnProperty.call(BOOLEANS, value)) return { error: key + " must be true or false" }
-      config[key] = BOOLEANS[value]
+    if (key === "stretches") {
+      var stretches = parseStretches(value)
+      if (stretches.error) return stretches
+      config.stretches = stretches.value
     } else if (isDurationKey(key)) {
       var duration = parseDuration(value)
       if (duration === null) return { error: key + " must be a duration such as 30s or 20m" }
@@ -249,7 +266,7 @@ function status(timer, now) {
       && now < timer.postureAt + config.posture_duration,
     skip_wait_seconds: Math.ceil(skipWait / SECOND),
     skip_allowed: timer.enabled && !inWork && skipWait === 0,
-    stretch: timer.enabled && !inWork && config.stretches ? breakStretch(timer, timer.total - remaining) : null
+    stretch: timer.enabled && !inWork ? breakStretch(timer, timer.total - remaining) : null
   }
 }
 
@@ -483,10 +500,22 @@ function restFrame(stretch, plan, to) {
   return { frame: hold.frame, mirror: stretch.poses[to][1] === 1 }
 }
 
-// The stretch for the current break, `elapsed` ms in. A long break is three moves in equal thirds.
+// The rotations for this configuration: the moves it leaves out are dropped, and so is a routine left empty.
+function rotations(setting) {
+  var on = function (key) { return setting === true || (Array.isArray(setting) && setting.indexOf(key) >= 0) }
+  return {
+    short: SHORT_STRETCHES.filter(on).map(function (key) { return [key] }),
+    long: LONG_ROUTINES.map(function (routine) { return routine.filter(on) }).filter(function (r) { return r.length > 0 })
+  }
+}
+
+// The stretch for the current break, `elapsed` ms in, or null when none is enabled for it.
+// A long break walks through its routine's moves in equal parts.
 function breakStretch(timer, elapsed) {
   var kind = timer.phase === "long_break" ? "long" : "short"
-  var keys = kind === "short" ? [SHORT_STRETCHES[timer.stretch % SHORT_STRETCHES.length]] : LONG_ROUTINES[timer.stretch % LONG_ROUTINES.length]
+  var rotation = rotations(timer.config.stretches)[kind]
+  if (rotation.length === 0) return null
+  var keys = rotation[timer.stretch % rotation.length]
   var part = timer.total / keys.length
   elapsed = Math.max(0, elapsed)
   var step = Math.min(keys.length - 1, Math.floor(elapsed / part))
@@ -528,6 +557,7 @@ if (typeof module !== "undefined") {
     STRETCHES: STRETCHES,
     SHORT_STRETCHES: SHORT_STRETCHES,
     LONG_ROUTINES: LONG_ROUTINES,
+    STRETCH_NAMES: STRETCH_NAMES,
     FIGURE_FRAMES: FIGURE_FRAMES,
     FIGURE_CYCLE: FIGURE_CYCLE,
     DEMO_SECONDS: DEMO_SECONDS,
